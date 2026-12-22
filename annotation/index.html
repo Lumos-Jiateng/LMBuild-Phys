@@ -1,0 +1,700 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulation accuracy check</title>
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@500;600&family=Noto+Sans+SC:wght@400;500;700&family=Noto+Sans+Devanagari:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* layout idea: drawing-office sheet. A fixed title block on top, an object register on the left, the object's sheet on the right. */
+:root{
+  --paper:#f3f4f1; --sheet:#ffffff; --ink:#18222d; --ink2:#55616d; --line:#d5d9d6; --line2:#e6e9e6;
+  --accent:#1f5fae; --accent-soft:#e4edf8; --mark:#e0661a;
+  --ok:#1d7f4f; --ok-soft:#e2f3ea; --bad:#b3362c; --bad-soft:#f9e6e3; --warn:#9a6a00; --warn-soft:#fbf1d6; --mute-soft:#eceeeb;
+  --f-body:"IBM Plex Sans","Noto Sans SC","Noto Sans Devanagari",system-ui,sans-serif;
+  --f-disp:"IBM Plex Sans Condensed","Noto Sans SC","Noto Sans Devanagari",system-ui,sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --paper:#12171c; --sheet:#1a2027; --ink:#e6ebef; --ink2:#9aa6b1; --line:#313a44; --line2:#262e37;
+  --accent:#7fb2f0; --accent-soft:#1d2f45; --mark:#f0914e;
+  --ok:#5fc592; --ok-soft:#173326; --bad:#ef8176; --bad-soft:#3b1f1c; --warn:#e2b54a; --warn-soft:#372d12; --mute-soft:#232a32; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --paper:#12171c; --sheet:#1a2027; --ink:#e6ebef; --ink2:#9aa6b1; --line:#313a44; --line2:#262e37;
+  --accent:#7fb2f0; --accent-soft:#1d2f45; --mark:#f0914e;
+  --ok:#5fc592; --ok-soft:#173326; --bad:#ef8176; --bad-soft:#3b1f1c; --warn:#e2b54a; --warn-soft:#372d12; --mute-soft:#232a32; color-scheme:dark}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--paper);color:var(--ink);font:15px/1.5 var(--f-body);display:flex;flex-direction:column}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+h1,h2,h3{font-family:var(--f-disp);text-wrap:balance;margin:0;font-weight:600}
+.mono{font-family:var(--f-mono);font-size:.86em}
+.num{font-variant-numeric:tabular-nums}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;padding:10px 18px;background:var(--sheet);border-bottom:1px solid var(--line)}
+header h1{font-size:18px;letter-spacing:.01em}
+nav{display:flex;gap:4px;flex-wrap:wrap}
+nav a{padding:6px 12px;border-radius:6px;text-decoration:none;color:var(--ink2);font-weight:500}
+nav a[aria-current="page"]{background:var(--accent-soft);color:var(--accent)}
+.hsp{flex:1}
+.lang{display:flex;border:1px solid var(--line);border-radius:7px;overflow:hidden}
+.lang button{border:0;background:transparent;padding:5px 11px}
+.lang button[aria-pressed="true"]{background:var(--ink);color:var(--sheet)}
+.save{font-size:13px;color:var(--ink2);min-width:9em;text-align:right}
+.save.err{color:var(--bad)}
+main{flex:1;min-height:0;display:flex}
+.view{display:none;flex:1;min-width:0;overflow:auto}
+.view.on{display:block}
+.wrap{max-width:1180px;margin:0 auto;padding:22px 18px 60px;display:flex;flex-direction:column;gap:22px}
+.lede{max-width:72ch;color:var(--ink2);margin:6px 0 0}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.tile{background:var(--sheet);border:1px solid var(--line);border-radius:8px;padding:14px 16px}
+.tile b{display:block;font:600 30px/1.1 var(--f-disp);font-variant-numeric:tabular-nums}
+.tile span{color:var(--ink2);font-size:13px}
+.tile small{display:block;color:var(--ink2);font-size:12px;margin-top:4px}
+.panel{background:var(--sheet);border:1px solid var(--line);border-radius:8px;padding:16px 18px;display:flex;flex-direction:column;gap:12px}
+.panel h2{font-size:17px}
+.panel p{margin:0;color:var(--ink2);max-width:80ch}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:16px}
+.bars{display:grid;grid-template-columns:minmax(0,max-content) minmax(70px,1fr) max-content;gap:6px 10px;align-items:center;font-size:14px}
+.bars .bar{height:12px;border-radius:3px;background:var(--mute-soft);overflow:hidden}
+.bars .bar i{display:block;height:100%;background:var(--accent)}
+.bars .bar i.ok{background:var(--ok)}.bars .bar i.bad{background:var(--bad)}.bars .bar i.warn{background:var(--warn)}.bars .bar i.mute{background:var(--ink2)}
+.tw{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:6px 10px;border-bottom:1px solid var(--line2);vertical-align:top}
+th{font-weight:600;color:var(--ink2);font-size:12.5px;white-space:nowrap}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.note{border-left:3px solid var(--warn);background:var(--warn-soft);padding:8px 12px;border-radius:0 6px 6px 0;font-size:14px;max-width:90ch}
+/* objects view */
+#v-objects.on{display:flex}
+.side{width:320px;flex:none;display:flex;flex-direction:column;border-right:1px solid var(--line);background:var(--sheet);min-height:0}
+.filters{padding:10px;display:flex;flex-direction:column;gap:8px;border-bottom:1px solid var(--line)}
+.filters input,.filters select{width:100%;padding:7px 9px;border:1px solid var(--line);border-radius:6px;background:var(--paper)}
+.frow{display:flex;gap:8px}
+#olist{flex:1;overflow:auto;list-style:none;margin:0;padding:0}
+#olist li{display:flex;gap:10px;align-items:center;padding:7px 10px;border-bottom:1px solid var(--line2);cursor:pointer}
+#olist li:hover{background:var(--mute-soft)}
+#olist li[aria-current="true"]{background:var(--accent-soft)}
+#olist .th{width:40px;height:40px;border-radius:5px;background-color:#fff;background-repeat:no-repeat;flex:none;border:1px solid var(--line2)}
+#olist .t{min-width:0;flex:1}
+#olist .t b{display:block;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#olist .t span{font-size:12px;color:var(--ink2)}
+.dot{width:26px;height:26px;border-radius:50%;flex:none;display:grid;place-items:center;font-size:11px;font-weight:600;border:2px solid var(--line);color:var(--ink2)}
+.dot.part{border-color:var(--warn);color:var(--warn)}.dot.done{border-color:var(--ok);background:var(--ok);color:var(--sheet)}.dot.fix{border-color:var(--bad);background:var(--bad);color:var(--sheet)}
+.count{padding:6px 10px;font-size:12.5px;color:var(--ink2);border-bottom:1px solid var(--line)}
+.detail{flex:1;min-width:0;overflow:auto;display:flex;flex-direction:column}
+.dwrap{max-width:980px;width:100%;margin:0 auto;padding:18px 18px 110px;display:flex;flex-direction:column;gap:16px}
+.back{display:none}
+.ohead{display:flex;flex-wrap:wrap;gap:16px}
+.ohead .pics{display:flex;gap:10px;flex-wrap:wrap}
+.ohead figure{margin:0;width:210px}
+.ohead figure .ph{width:100%;aspect-ratio:1;background-color:#fff;background-repeat:no-repeat;border:1px solid var(--line);border-radius:8px;display:block}
+.ohead figcaption{font-size:12px;color:var(--ink2);margin-top:3px}
+.ohead .meta{flex:1;min-width:280px;display:flex;flex-direction:column;gap:8px}
+.ohead h2{font-size:24px}
+.req-text{background:var(--sheet);border:1px solid var(--line);border-left:3px solid var(--mark);border-radius:0 8px 8px 0;padding:10px 14px;white-space:pre-wrap;max-width:76ch}
+.orig{color:var(--ink2);font-size:13px;white-space:pre-wrap;border-top:1px dashed var(--line);margin-top:6px;padding-top:6px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{display:inline-flex;gap:5px;align-items:center;padding:2px 8px;border-radius:999px;background:var(--mute-soft);font-size:12.5px;white-space:nowrap}
+.chip.k-sim{background:var(--accent-soft);color:var(--accent)}
+.chip.k-static,.chip.k-formula,.chip.k-design,.chip.k-cost{background:var(--ok-soft);color:var(--ok)}
+.chip.k-none,.chip.bad{background:var(--bad-soft);color:var(--bad)}
+.chip.k-pending,.chip.warn{background:var(--warn-soft);color:var(--warn)}
+.chip.ok{background:var(--ok-soft);color:var(--ok)}
+.chip.line{background:transparent;border:1px solid var(--line);color:var(--ink2)}
+.rq{background:var(--sheet);border:1px solid var(--line);border-radius:8px;display:flex;flex-direction:column}
+.rq.v-ok{border-left:4px solid var(--ok)}.rq.v-fix{border-left:4px solid var(--bad)}.rq.v-unsure{border-left:4px solid var(--warn)}
+.rq.cur{box-shadow:0 0 0 2px var(--accent)}
+.rq>div{padding:12px 16px}
+.rq .top{display:flex;gap:12px;align-items:flex-start}
+.rq .rid{font:500 13px var(--f-mono);color:var(--ink2);padding-top:3px;min-width:2.6em}
+.rq .says{font-size:16.5px;font-weight:500;max-width:70ch}
+.rq .tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.acc{border-top:1px solid var(--line2);display:flex;flex-direction:column;gap:10px}
+.acc h3{font:600 12px var(--f-body);letter-spacing:.06em;text-transform:uppercase;color:var(--ink2)}
+.chk{display:grid;grid-template-columns:max-content 1fr;gap:4px 12px;align-items:start}
+.chk .body{min-width:0;display:flex;flex-direction:column;gap:5px}
+.chk .tx{max-width:74ch}
+.chk img{max-width:100%;border:1px solid var(--line);border-radius:6px}
+details{font-size:13.5px}
+details summary{cursor:pointer;color:var(--accent);width:max-content;max-width:100%}
+details pre{white-space:pre-wrap;word-break:break-word;background:var(--paper);border:1px solid var(--line2);border-radius:6px;padding:8px 10px;margin:6px 0 0;font:12.5px/1.45 var(--f-mono);max-height:320px;overflow:auto}
+dl.kv{display:grid;grid-template-columns:max-content 1fr;gap:4px 12px;margin:6px 0 0}
+dl.kv dt{color:var(--ink2)}dl.kv dd{margin:0;word-break:break-word;max-width:80ch}
+.ev{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.rev{border-top:1px solid var(--line2);background:var(--paper);border-radius:0 0 8px 8px;display:flex;flex-direction:column;gap:8px}
+.vb{display:flex;flex-wrap:wrap;gap:8px}
+.vb button{padding:6px 14px;border-radius:7px;border:1px solid var(--line);background:var(--sheet);font-weight:500}
+.vb button[aria-pressed="true"].ok{background:var(--ok);border-color:var(--ok);color:var(--sheet)}
+.vb button[aria-pressed="true"].fix{background:var(--bad);border-color:var(--bad);color:var(--sheet)}
+.vb button[aria-pressed="true"].unsure{background:var(--warn);border-color:var(--warn);color:var(--sheet)}
+.nsq{margin-top:10px;display:grid;gap:6px}
+.nsim textarea{margin-top:8px;width:100%}
+.iss{display:flex;flex-wrap:wrap;gap:6px}
+.iss label{display:inline-flex;gap:5px;align-items:center;padding:3px 9px;border:1px solid var(--line);border-radius:999px;background:var(--sheet);font-size:13px;cursor:pointer}
+.iss input{accent-color:var(--bad);margin:0}
+textarea{width:100%;min-height:54px;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--sheet);resize:vertical}
+.obar{position:sticky;bottom:0;background:var(--sheet);border-top:1px solid var(--line);padding:10px 18px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;z-index:2}
+.obar .prog{flex:1;min-width:160px;font-size:13.5px;color:var(--ink2)}
+.btn{padding:8px 16px;border-radius:7px;border:1px solid var(--line);background:var(--sheet);font-weight:500}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--sheet)}
+.empty{padding:40px 18px;color:var(--ink2)}
+.steps{margin:0;padding-left:1.2em;max-width:78ch;display:flex;flex-direction:column;gap:6px}
+kbd{font:12px var(--f-mono);border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 5px;background:var(--paper)}
+.intro p{max-width:90ch}
+.flow{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:22px}
+.flow li{position:relative;background:var(--accent-soft);border-radius:8px;padding:10px 12px;font-size:14px;display:grid;gap:4px;align-content:start}
+.flow b{color:var(--accent)}
+.flow li:not(:last-child)::after{content:"→";position:absolute;right:-18px;top:50%;transform:translateY(-50%);color:var(--accent);font-weight:700}
+@media(max-width:800px){.flow{grid-template-columns:minmax(0,1fr)}.flow li:not(:last-child)::after{content:"↓";right:50%;top:auto;bottom:-22px;transform:none}}
+.v3{position:relative;margin:4px 0 8px;max-width:760px}
+.v3c{display:block;width:100%;height:300px;border:1px solid var(--line);border-radius:8px;background:#fbfaf7;cursor:grab;touch-action:pan-y}
+.v3c:active{cursor:grabbing}
+.v3b{position:absolute;top:8px;right:8px;display:flex;gap:4px}
+.v3b button{width:32px;height:32px;border:1px solid #c9c5ba;border-radius:6px;background:#fff;color:#222;font-size:17px;line-height:1;cursor:pointer}
+.v3l{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;color:var(--ink2);margin-top:5px}
+.v3l i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.v3no{color:var(--warn)}
+#overview{max-width:1100px;gap:40px}#overview h3{font-size:24px;margin-bottom:12px}
+.ask{background:#17324d;color:#fff;border-radius:14px;padding:clamp(22px,4vw,44px)}.ask h2{font-size:clamp(28px,4.2vw,44px);line-height:1.12;max-width:22ch}.ask p{font-size:17px;max-width:68ch;margin:14px 0 0}.ask .kick{margin:0 0 10px;color:#ffc9a8;font-weight:600}
+.askgo{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;margin-top:22px}.btn.big{padding:12px 30px;font-size:17px}.ask .btn.big{background:#ff7a3d;border-color:#ff7a3d;color:#1b1206}
+.three{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:14px}.three li{background:var(--sheet);border:1px solid var(--line);border-radius:10px;padding:18px;display:grid;gap:6px;align-content:start}.three b{font:600 19px/1.25 var(--f-disp)}
+.rule{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px;margin-top:14px}.rule p{margin:0;padding:12px 16px;border-radius:10px;font-weight:600;font-size:16px}.rule .y{background:var(--ok-soft);color:var(--ok)}.rule .n{background:var(--bad-soft);color:var(--bad)}
+.vid{margin-top:12px;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#111}.vid video{display:block;width:100%;height:auto}
+blockquote{margin:0 0 14px;padding:14px 18px;background:var(--sheet);border:1px solid var(--line);border-radius:10px;font-size:16px}
+.exs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:18px}.exc{background:var(--sheet);border:1px solid var(--line);border-radius:12px;overflow:hidden;display:flex;flex-direction:column}.exc img{width:100%;height:auto;display:block;border-bottom:1px solid var(--line)}
+.exc dl{margin:0;padding:16px 18px;display:grid;gap:2px;flex:1;align-content:start}.exc dt{font-size:13px;font-weight:600;color:var(--ink2)}.exc dd{margin:0 0 10px;font-size:15.5px}
+.exa{padding:14px 18px;background:var(--ok-soft);display:grid;gap:8px}.exc.fix .exa{background:var(--bad-soft)}.exa p{margin:0}.exv{justify-self:start;padding:6px 16px;border-radius:7px;font-weight:600;background:var(--ok);color:var(--sheet)}.exc.fix .exv{background:var(--bad)}
+.tips{margin:0;padding-left:1.2em;display:grid;gap:10px;max-width:80ch;font-size:16px}.cop{color:var(--ink2);font-size:14px;border-top:1px solid var(--line);padding-top:18px}.cop p{max-width:80ch}
+.v3{max-width:none;margin:0}.v3c{height:420px}
+.pgrid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(220px,1fr);gap:14px;align-items:start}
+.plist{max-height:420px;overflow:auto;position:relative;padding-right:4px}
+.pcs{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px}
+.pc{border:1px solid var(--line);background:var(--paper);border-radius:6px;padding:4px 9px;font:13px var(--f-mono);text-align:left;overflow-wrap:anywhere}
+.pc:hover{border-color:#e0561b}.pc.nr{min-width:30px;text-align:center}
+.pc[aria-pressed="true"]{background:#b8410f;border-color:#b8410f;color:#fff}
+.pn{border:0;background:var(--accent-soft);color:var(--accent);font:12.5px var(--f-mono);padding:0 4px;border-radius:3px;text-decoration:underline;text-underline-offset:2px}
+.gone{border:1px dashed var(--ink2);background:none;color:var(--ink2);cursor:help}
+.dock{position:fixed;right:18px;bottom:76px;width:min(380px,calc(100vw - 36px));background:var(--sheet);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,.22);padding:10px;z-index:5}
+.dock .v3c{height:250px}.dockh{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;font-family:var(--f-mono);font-size:14px;overflow-wrap:anywhere}.dockh .btn{padding:3px 10px}
+.dock[hidden],[hidden]{display:none!important}
+.warnbar{background:var(--warn-soft);color:var(--ink);padding:9px 18px;font-weight:500;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}.warnbar[hidden]{display:none}.warnbar>span{flex:1 1 320px}.warnbar.fin{background:var(--ok-soft)}.warnbar .cpy{flex:0 1 auto}.warnbar p{margin:4px 0 0}.cpy textarea{width:100%}
+.need{color:var(--bad);font-size:13.5px}
+dialog{border:1px solid var(--line);border-radius:12px;background:var(--sheet);color:var(--ink);padding:22px;width:min(440px,calc(100vw - 32px))}dialog::backdrop{background:rgba(0,0,0,.45)}
+dialog form{display:grid;gap:12px}dialog p{margin:0;color:var(--ink2)}dialog input{padding:9px 11px;border:1px solid var(--line);border-radius:7px;background:var(--paper);width:100%}
+#who .lnk{color:var(--accent)}
+@media(max-width:800px){.pgrid{grid-template-columns:minmax(0,1fr)}.v3c{height:300px}.plist{max-height:240px}}
+.goal{background:var(--accent-soft);border:1px solid var(--accent);border-radius:8px;padding:12px 16px;max-width:90ch}
+.goal b{color:var(--accent);font-family:var(--f-disp)}.goal p{margin:4px 0 0}
+.goal.slim{font-size:14px;padding:8px 12px}
+.sec{border-top:1px solid var(--line2);display:flex;flex-direction:column;gap:8px}
+.rq>.sec:first-child{border-top:0}
+.secn{display:flex;align-items:center;gap:8px;font:600 12.5px var(--f-body);letter-spacing:.05em;text-transform:uppercase;color:var(--ink2)}
+.secn .rid{margin-left:auto;text-transform:none;letter-spacing:0;padding:0}
+.secs{text-transform:none;letter-spacing:0;font-weight:400}
+.num1{width:22px;height:22px;border-radius:50%;background:var(--ink);color:var(--sheet);display:grid;place-items:center;font-size:12px;letter-spacing:0}
+.tst{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border:1px solid var(--line2);border-radius:7px;background:var(--paper)}
+.tsth{display:flex;gap:6px;flex-wrap:wrap}
+.lbl{font-size:12px;font-weight:600;color:var(--ink2);margin-top:4px}
+.sum{margin:0;max-width:78ch}
+.spec{color:var(--ink2);font-size:13.5px}
+ul.sl,ol.sl,ul.pl{margin:0;padding-left:1.3em;display:flex;flex-direction:column;gap:4px;max-width:80ch}
+ul.pl li.pg{list-style:none;margin-left:-1.3em;margin-top:4px;display:flex;gap:6px}
+code{font:12.5px var(--f-mono);background:var(--mute-soft);padding:0 4px;border-radius:3px}
+.srcs{padding-top:8px!important;padding-bottom:8px!important}
+details.cm{border-top:1px dashed var(--line);padding-top:6px}
+details.cm>summary{font-size:13.5px}
+details.cm.has>summary{font-weight:600}
+.cml{display:flex;flex-direction:column;gap:8px;margin:8px 0}
+.cmi{background:var(--sheet);border:1px solid var(--line2);border-radius:7px;padding:8px 10px;max-width:80ch}
+.cmh{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;font-size:13px}
+.cmt{color:var(--ink2);font-size:12.5px}
+.cmh a,.dwrap a{color:var(--accent)}
+.cmx{white-space:pre-wrap;word-break:break-word;margin-top:4px;font-size:14px}
+.chip.kq{border-color:var(--warn);color:var(--warn)}.chip.ks{border-color:var(--ok);color:var(--ok)}
+.cmn{color:var(--ink2);font-size:13.5px}
+.cmf{display:flex;flex-direction:column;gap:6px;max-width:80ch}
+.cmr{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.cmr select{padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--sheet)}
+.cmerr{color:var(--bad);font-size:13px}
+.cmvis{font-size:12.5px;color:var(--ink2)}
+button.lnk{border:0;background:none;color:var(--bad);font-size:12.5px;padding:0;text-decoration:underline}
+@media (max-width:860px){
+  #v-objects.on{display:block;overflow:auto}
+  .side{width:auto;border-right:0}
+  #v-objects.open .side{display:none}
+  #v-objects:not(.open) .detail{display:none}
+  #olist{overflow:visible}
+  .back{display:inline-block}
+  .detail{overflow:visible}
+  .ohead figure{width:calc(50% - 5px)}
+}
+@media (prefers-reduced-motion:no-preference){.rq{transition:box-shadow .15s}}
+</style>
+</head>
+<body>
+<header>
+  <h1 data-t="title"></h1>
+  <nav>
+    <a href="#overview" data-nav="overview" data-t="nav_overview"></a>
+    <a href="#objects" data-nav="objects" data-t="nav_objects"></a>
+    <a href="#guide" data-nav="guide" data-t="nav_guide"></a>
+  </nav>
+  <span class="hsp"></span>
+  <span id="who" class="cmt"></span>
+  <span class="save" id="save" role="status"></span>
+  <div class="lang" role="group" aria-label="Language">
+    <button type="button" data-lang="en">English</button>
+    <button type="button" data-lang="zh">中文</button>
+    <button type="button" data-lang="hi">हिन्दी</button>
+  </div>
+</header>
+<div id="warn" class="warnbar" role="alert" hidden></div>
+<main>
+  <section class="view" id="v-overview"><div class="wrap" id="overview"></div></section>
+  <section class="view" id="v-objects">
+    <aside class="side">
+      <div class="filters">
+        <input id="q" type="search" autocomplete="off">
+        <select id="f-state"></select>
+      </div>
+      <div class="count" id="count"></div>
+      <ul id="olist"></ul>
+    </aside>
+    <div class="detail" id="detail"></div>
+  </section>
+  <section class="view" id="v-guide"><div class="wrap" id="guide"></div></section>
+</main>
+<div id="dock" class="dock" hidden></div>
+<dialog id="whod"></dialog>
+<script>/* GROUP in the link = page 1-6; pages p and p+3 show the same objects */const PAGE=Number(new URLSearchParams(location.search).get("GROUP"));window.GP=(PAGE-1)%3+1;</script>
+<script src="config.js"></script>
+<script src="store.js"></script>
+<script src="simtext.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="view3d.js"></script>
+<script>
+"use strict";
+/* ---------- interface texts ---------- */
+const UI = {
+en:{title:"Requirement and acceptance review",nav_overview:"Overview",nav_objects:"Objects",nav_guide:"How to review",
+ lede:"Every object of the benchmark has a customer request, a list of requirements, and one acceptance test per requirement. Before the data is used for experiments, a person checks that each requirement is reasonable and that its test really checks it.",
+ t_objects:"objects",t_reqs:"requirements",t_runs:"simulation runs",t_std:"standards cited",t_perobj:"per object",t_used:"used by a requirement",t_defined:"defined",
+ sets:"Object sets",set_pilot:"Pilot (core, model-tested)",set_core:"Core",set_real_image:"Extended: from a real photo",set_lmbuild_ext:"Extended: LMBuild tasks",
+ set_note:"Core = the 150 non-LEGO LMBuild core tasks. Extended = 150 draft packages. The 10 pilot objects are the only ones already revised by a model (arms A, B, C).",
+ how_accepted:"How requirements are accepted",how_note:"Each requirement is counted once, by its strongest test form. A requirement with no test stays in the task but is never counted as passed.",
+ k_sim:"Use simulation",k_static:"Geometry or mass measure",k_formula:"Engineering formula",k_design:"Design feature check",k_cost:"Cost estimate",k_none:"Not verified yet",k_pending:"Waiting for a simulator feature",
+ src:"Where requirements come from",src_request:"Stated in the request",src_implied:"Implied by the object",src_note:"Implied = what the object must do although the request does not say it (a stepladder folds, a wheelchair steers).",
+ runkinds:"What the simulations do",rk_operate:"A person operates a part (open, fold, turn, pull)",rk_force:"A stated force is applied",rk_rest:"The object stands on the floor, unloaded",rk_drop:"Drop or set-down",rk_tilt:"Slope or tilt stability",rk_person:"A person sits or stands on it",rk_travel:"Pushed, rolled or steered",
+ quality:"Known weak points in the data",q_assumed:"requirements whose number is an assumption, not a standard or the request",q_weak:"requirements checked only by a part name",q_partly:"requirements tested only in part (one part waits for the simulator)",q_none:"requirements with no test at all",q_ctl:"requirements with a recorded control that shows the test discriminates",q_levels:"objects with importance levels (essential, important, minor)",q_status:"packages reviewed by a person so far",
+ evid:"What the stored runs say",evid_note:"Initial designs (s0) are raw model output without fasteners, so most simulations fail by design: this run only shows that every test executes and gives a verdict. Pilot results come from several simulator versions of 2026-12-16 and a few are known to be stale.",
+ ev_s0:"Initial design (s0), all 300 objects",ev_s1:"Pilot, first revision (s1), 10 objects",c_RAN_PASS:"pass",c_RAN_FAIL:"fail",c_NOT_VERIFIED:"not verified",c_TIMEOUT:"timeout",c_SUSPECT_PACKAGE_ERROR:"test definition suspect",
+ topstd:"Most cited standards",std:"Standard",nobj:"Objects",
+ ns_plan:"Not simulated yet (could be tested)",ns_planp:"We think this can be tested, but the test is not ready. Judge the requirement and any test that is shown; ignore the missing part.",ns_type:"Type",ns_q:"We think a simulation cannot check this. Do you agree?",ns_agree:"Agree: cannot be simulated",ns_can:"No: it can be tested",ns_uns:"Unsure",ns_howph:"How could it be tested? One sentence is enough.",ns_prog:"types confirmed",ns_d0:"Card marked “Cannot be simulated”: also answer the extra question, whether you agree with the type we gave it. If you think it can be tested, say how in one sentence.",ns_dp:"Card marked “Not simulated yet”: no extra question. The test may be added later.",
+ in_h:"What we are doing",in_p:"We are building a benchmark in which AI models design real objects. To score a design fairly, we turn each customer request into a list of requirements, and give each requirement its own test. Most tests are physics simulations; some are measurements or formulas. Before we use these tests, we need people to check that they make sense.",in_map:"How a request becomes a simulation (example: double bed)",in_1:"Customer request",in_1x:"“It must carry both of us lying on it with a safety margin.” Two adults of up to 110 kg each, a mattress of about 30 kg.",in_2:"Requirement",in_2x:"It carries two adults of up to 110 kg each and a 30 kg mattress, with a safety margin.",in_3:"Simulation",in_3x:"The weight of two people (× 1.5) and the mattress (× 1.35), 3,635 N in total, is spread evenly over the slats and held.",in_4:"Pass when",in_4x:"No fastener breaks, nothing comes off, no part drops more than 20 mm, and the bed stays upright.",in_do:"What you do",in_d1:"Open an object from your group and read the customer request.",in_d2:"For each requirement, check three things: is the requirement sensible, does the test really check it, and is the pass limit right?",in_d3:"Choose Reasonable, Needs a change or Unsure. For the last two, tick what is wrong and write one sentence.",in_d4:"When you finish, press Copy my results and send the text to the organizer.",in_nh:"About part names such as slat_1",in_np:"Names such as slat_1 … slat_13 come from the starting design of the object, or are names of roles that we match to a design before testing. You do not have to check the names or the number of parts. Judge the idea of the test: here, that the weight is spread over all the slats. If the test would make no sense for a good design built in another way, choose Needs a change, tick “What we do does not test the requirement” and write “depends on this construction”.",in_names:"Part names come from the starting design or from a role; judge the idea of the test, not the names.",
+ v_h:"Starting design",v_p:"The pictures show the design that every AI model starts from. They are here only to show which parts a test acts on: judge the test, not this design. Drag to turn.",v_alt:"3D picture of the object with the tested parts marked",v_load:"force applied here",v_op:"moved by a hand",v_held:"held fixed",v_missing:"Not in the starting design, so not drawn:",v_off:"The 3D picture cannot be shown in this browser.",v_zin:"Zoom in",v_zout:"Zoom out",v_reset:"Reset the view",v_where:"Where it acts",in_pic:"Each simulation has a picture of the starting design: orange = a force acts here, blue = a hand moves this part, grey = held fixed. Drag a picture to turn it.",
+ ns_h:"Requirements without a complete simulation",ns_p:"Our simulator treats every part as rigid and checks contact, weight, pushing, pulling, moving parts and tipping. It cannot check everything a real product must do. Such requirements stay in the data on purpose: a designer must still respect them. They are counted as not verified, never as passed or failed.",ns_full:"Cannot be simulated",ns_part:"Partly simulated",ns_fullp:"No test exists for this requirement. Judge only the requirement (section 1).",ns_partp:"One part of this requirement has no test yet. Judge the requirement and the tests that are shown; ignore the missing part.",ns_do:"What to do",ns_d1:"Card marked “Cannot be simulated”: judge only whether the requirement is reasonable for this object. If it is, choose Reasonable. The missing test is not a reason for Needs a change.",ns_d2:"Card marked “Partly simulated” or “Not simulated yet”: judge the requirement and the tests that are shown. Ignore the part that is waiting for the simulator.",ns_d3:"A simple measurement or formula also counts as a test.",ns_d4:"If a simulation is shown but could not really check the requirement, choose Needs a change, tick what is wrong and say why.",ns_why:"Why it cannot be simulated",ns_list:"All of them, by reason",ns_n:"requirements",ns_time:"About 730 requirements per person: roughly 6 hours at 30 seconds each. You can stop and continue at any time in the same browser.",c_wear:"Years of use: wear, fatigue, joints working loose, shelves slowly bending",c_impact:"Hammer blows, slamming, and cracks or damage after a fall (whether parts come off in a fall can be simulated)",c_fluid:"Water, steam, spray, pressure and leaks",c_elec:"Electricity, motors, electronics and optics",c_drive:"Force passed through gears, threads, chains, cables, springs, brakes and gas lifts",c_soft:"Flexible or sticky material, and very small sag of a door",c_setup:"The test set-up is not ready yet: for example starting from a folded or open position, several moves in one run, loads that follow the size of the design, or a wall to fix to",c_other:"Other: heat and fire, sound, cutting, drawing quality, a person walking or balancing; parts the user already owns; parts limited to a list of owned hardware (checked elsewhere)",
+ g_all:"All 150 objects",g_name:"Group",g_mine:"Your group",g_task:"Judge every requirement of the objects in this group. Read How to review first: it says what to do when a requirement cannot be simulated. Work alone: another person judges the same group, and the two results are compared.",g_copy:"Copy my results",g_copied:"Copied. Paste it into a message or a text file and send it to the organizer.",g_copyfail:"The browser refused to copy. Select the text below and copy it.",g_keep:"Use the same browser until you finish. If the page says that it cannot save online, your answers are still kept in this browser: press Copy my results when you finish (and now and then as a backup).",g_change:"Show all objects",
+ progress:"Review progress",p_mine:"Your review",p_all:"All reviewers",p_objs:"objects finished",p_reqs:"requirements judged",p_fix:"marked as needing a change",p_people:"reviewers",p_none:"No review saved yet.",p_local:"Reviews are kept in this browser only: the shared storage is not available in this view.",refresh:"Refresh",start:"Start reviewing",
+ search:"Search name or id",all_sets:"All sets",all_states:"Any review state",st_todo:"Not started",st_part:"In progress",st_done:"Finished",st_fix:"Has a change request",
+ all_flags:"No extra filter",fl_none:"Has a requirement with no test",fl_assumed:"Has assumed numbers",fl_elec:"Electronics heavy",fl_scale:"Initial design at the wrong scale",
+ shown:"shown",of:"of",pick:"Choose an object on the left to review it.",back:"Back to the list",
+ ref_img:"Reference image given to the model",s0_img:"Initial design (s0)",request:"Customer request",original:"Original (English)",show_orig:"Show the English original",
+ standards:"Standards",roles:"Part names the tests rely on",reqs:"Requirements and their acceptance",
+ from_request:"from the request",implied:"implied by the object",lv_essential:"essential",lv_important:"important",lv_minor:"minor",lv_draft:"draft level",
+ accepted_by:"Accepted by",raw:"Exact definition",more:"Sources, notes and controls",frames:"Frames of this simulation on a revised pilot design",
+ x_note:"Note",x_ref:"Source",x_assumed:"Assumed value",x_assumed_why:"Why assumed",x_fails_when:"Fails when",x_affordance:"Affordance",x_engine_gap:"Simulator gap",x_weak:"Weak test",x_why:"Why",x_level:"Importance",x_controls:"Controls",
+ latest:"Latest stored result",ev_tag_s0:"s0",facts:"Measured facts",
+ v_ok:"Reasonable",v_fix:"Needs a change",v_unsure:"Unsure",
+ i_req:"The requirement itself",i_value:"A number or limit",i_test:"The test does not check it",i_sim:"The simulation is unrealistic",i_form:"Should be another kind of test",i_dup:"Duplicate",i_tr:"Translation is wrong",
+ note_ph:"What should change, and why",o_note_ph:"Anything missing for this object: a requirement nobody wrote, a wrong request, a wrong picture",o_verdict:"Whole object",o_ok:"Package is usable",o_fix:"Package needs work",
+ judged:"judged",all_ok:"Mark the rest as reasonable",next:"Save and next object",prev:"Previous",
+ saving:"Saving…",saved:"Saved",local:"Kept in this browser",err:"Not saved, kept in this browser",unreach:"Storage not reached yet, kept in this browser",
+ unused:"Simulations defined but used by no requirement",ch_stander:"person standing",ch_occupant:"person seated",ch_attendant:"person pushing",ch_force_down:"force down",ch_force_up:"force up",ch_force_side:"force sideways",ch_force_diag:"force at an angle",ch_operate:"hand moves",ch_hand_max:"hand force at most",ch_stop:"must stop before",ch_drop:"dropped from",ch_slope:"slope",ch_tilt:"tilt sweep",ch_floor_mu:"floor friction",ch_floor:"floor",ch_lock_wheels:"wheels locked",ch_foot_stops:"feet against stops",ch_restrain:"held still",ch_lab:"lab-style test",ch_judged:"judged on",missing_run:"This simulation is named but not defined",
+ g_title:"How to review",g_lede:"You are checking the data, not a design. For each requirement ask two questions.",
+ g1:"Is the requirement itself reasonable for this object and this request? A requirement that no real product meets, or that the customer never needs, is wrong.",
+ g2:"Does the acceptance test check that requirement, with sensible numbers? Read the force, mass, travel or size limits. A test that every design passes, or that no design can pass, is wrong.",
+ g3:"Choose Reasonable, Needs a change or Unsure. For the last two, tick what is wrong and write one sentence.",
+ g4:"At the end of an object, add anything that is missing as a whole (a requirement nobody wrote), then go to the next object. Your answers save by themselves.",
+ g_keys:"Keys",g_k1:"next or previous requirement",g_k2:"reasonable, needs a change, unsure",g_lang:"Texts written by people for the benchmark are translated; identifiers, numbers, units and standards stay as written. Translations are machine-made and checked for matching numbers. If one reads wrong, open the English original and tick Translation is wrong.",
+ g_priv:"Your answers are stored with this page under your account. The page owner and its editors can read them and see when they were saved."},
+zh:{title:"需求与验收审核",nav_overview:"总览",nav_objects:"对象",nav_guide:"审核方法",
+ lede:"基准中的每个对象都有一份客户需求、一组逐条列出的要求，以及每条要求各自的验收测试。在数据用于实验之前，需要由人检查：每条要求是否合理，其测试是否真的在检验这条要求。",
+ t_objects:"个对象",t_reqs:"条要求",t_runs:"个仿真运行",t_std:"项被引用的标准",t_perobj:"每个对象",t_used:"被要求引用",t_defined:"已定义",
+ sets:"对象集合",set_pilot:"试点（core，已由模型修订）",set_core:"Core",set_real_image:"扩展：来自真实照片",set_lmbuild_ext:"扩展：LMBuild 任务",
+ set_note:"Core = 150 个非 LEGO 的 LMBuild core 任务。扩展 = 150 个草稿数据包。只有 10 个试点对象已经由模型修订过（A、B、C 三个实验组）。",
+ how_accepted:"要求如何被验收",how_note:"每条要求按其最强的测试形式计一次。没有测试的要求仍保留在任务中，但永远不会被计为通过。",
+ k_sim:"使用仿真",k_static:"几何或质量测量",k_formula:"工程公式",k_design:"设计特征检查",k_cost:"成本估算",k_none:"尚未验证",k_pending:"等待仿真器功能",
+ src:"要求的来源",src_request:"需求中明确写出",src_implied:"由对象本身隐含",src_note:"隐含 = 需求没有写、但该对象必须具备的功能（人字梯能折叠，轮椅能转向）。",
+ runkinds:"仿真在做什么",rk_operate:"人操作某个零件（打开、折叠、转动、拉出）",rk_force:"施加一个给定的力",rk_rest:"对象空载立在地面上",rk_drop:"跌落或放下",rk_tilt:"斜坡或倾斜稳定性",rk_person:"人坐或站在上面",rk_travel:"被推动、滚动或转向",
+ quality:"数据中已知的薄弱点",q_assumed:"条要求的数值是假设值，而非来自标准或需求",q_weak:"条要求仅靠零件名称检查",q_partly:"条要求只测了一部分（另一部分等待仿真器）",q_none:"条要求完全没有测试",q_ctl:"条要求有对照实验记录，证明测试有区分度",q_levels:"个对象有重要性等级（必需、重要、次要）",q_status:"个数据包已经由人审核",
+ evid:"已存储的运行结果说明了什么",evid_note:"初始设计（s0）是没有任何紧固件的原始模型输出，因此大多数仿真按设计就会失败：这次运行只说明每个测试都能执行并给出判定。试点结果来自 2026-12-16 的多个仿真器版本，其中少数已知过期。",
+ ev_s0:"初始设计（s0），全部 300 个对象",ev_s1:"试点，第一次修订（s1），10 个对象",c_RAN_PASS:"通过",c_RAN_FAIL:"未通过",c_NOT_VERIFIED:"未验证",c_TIMEOUT:"超时",c_SUSPECT_PACKAGE_ERROR:"测试定义可疑",
+ topstd:"被引用最多的标准",std:"标准",nobj:"对象数",
+ ns_plan:"暂未仿真（可以测试）",ns_planp:"我们认为这条可以测试，但测试还没准备好。请判断要求本身和已显示的测试，忽略缺少的部分。",ns_type:"类型",ns_q:"我们认为仿真检查不了这一条。你同意吗？",ns_agree:"同意：无法仿真",ns_can:"不同意：可以测试",ns_uns:"不确定",ns_howph:"可以怎样测试？写一句话即可。",ns_prog:"条类型已确认",ns_d0:"标有“无法仿真”的卡片：还要回答一个附加问题，即是否同意我们给的类型。如果你认为可以测试，请用一句话写明方法。",ns_dp:"标有“暂未仿真”的卡片：没有附加问题，以后可能会补上测试。",
+ in_h:"我们在做什么",in_p:"我们在建立一个基准，让 AI 模型设计真实的物体。为了公平地给设计打分，我们把每份客户需求拆成一条条要求，并给每条要求配一个测试。大多数测试是物理仿真，也有一些是测量或公式。在使用这些测试之前，需要有人检查它们是否合理。",in_map:"一份需求如何变成仿真（以双人床为例）",in_1:"客户需求",in_1x:"“要能承受我们两个人躺在上面，并留有安全余量。”两名成年人每人最重 110 kg，床垫约 30 kg。",in_2:"要求",in_2x:"在留有安全余量的情况下，承受两名各达 110 kg 的成年人和一张 30 kg 的床垫。",in_3:"仿真",in_3x:"把两个人的重量（× 1.5）和床垫的重量（× 1.35）共 3,635 N 平均分到所有床板条上，并保持住。",in_4:"通过条件",in_4x:"紧固件不断裂，没有零件脱落，零件移位不超过 20 mm，床保持直立。",in_do:"你要做什么",in_d1:"打开你这一组中的一个对象，先读客户需求。",in_d2:"对每条要求检查三点：要求本身合理吗？测试真的在检查它吗？通过的限值合适吗？",in_d3:"选择“合理”“需要修改”或“不确定”。选后两者时，勾选问题所在并写一句话。",in_d4:"全部完成后，点击“复制我的标注结果”，把内容发给组织者。",in_nh:"关于 slat_1 这样的零件名",in_np:"slat_1 … slat_13 这类名称来自该对象的初始设计，或者是角色名称，我们会在测试前把它对应到设计中的零件。你不需要检查名称或零件数量，只需判断测试的思路：在这个例子里，就是把重量分到所有床板条上。如果换一种结构的好设计，这个测试就说不通了，请选“需要修改”，勾选“所做的操作没有检验这条要求”，并写“依赖这种结构”。",in_names:"零件名来自初始设计或角色名称；请判断测试的思路，而不是名称。",
+ v_h:"初始设计",v_p:"图中是每个 AI 模型都会从它开始修改的设计。放在这里只是为了说明测试作用在哪些零件上：请评判测试，而不是这个设计。拖动可旋转。",v_alt:"物体的三维图，标出了被测试的零件",v_load:"在此施加力",v_op:"由手推动",v_held:"被固定",v_missing:"初始设计中没有该零件，因此未画出：",v_off:"此浏览器无法显示三维图。",v_zin:"放大",v_zout:"缩小",v_reset:"恢复视角",v_where:"作用位置",in_pic:"每个仿真都配有初始设计的图：橙色 = 在此施加力，蓝色 = 由手推动的零件，灰色 = 被固定的零件。拖动图片可旋转。",
+ ns_h:"没有完整仿真的要求",ns_p:"我们的仿真器把每个零件都当作刚体，可以检查接触、重量、推、拉、活动部件和倾倒。真实产品要做到的事，它并不能全部检查。这类要求是特意保留在数据里的：设计者仍然必须考虑它们。它们计为“未验证”，不会算作通过，也不会算作失败。",ns_full:"无法仿真",ns_part:"部分可仿真",ns_fullp:"这条要求没有任何测试。请只判断要求本身（第 1 部分）。",ns_partp:"这条要求有一部分还没有测试。请判断要求本身和已显示的测试，忽略缺少的部分。",ns_do:"该怎么做",ns_d1:"标有“无法仿真”的卡片：只判断这条要求对该对象是否合理。合理就选“合理”。不要仅仅因为没有测试就选“需要修改”。",ns_d2:"标有“部分可仿真”或“暂未仿真”的卡片：判断要求本身和已显示的测试，忽略还在等待仿真器功能的部分。",ns_d3:"简单的测量或公式也算测试。",ns_d4:"如果显示了仿真，但它其实检查不了这条要求，请选“需要修改”，勾选问题所在并说明原因。",ns_why:"无法仿真的原因",ns_list:"按原因列出全部条目",ns_n:"条要求",ns_time:"每人约 730 条要求：按每条 30 秒算，大约 6 小时。可以随时停下，之后在同一个浏览器里继续。",c_wear:"长年使用：磨损、疲劳、连接松动、搁板慢慢变弯",c_impact:"锤击、猛关，以及跌落后的开裂或损坏（跌落时零件是否脱落可以仿真）",c_fluid:"水、蒸汽、喷雾、压力和泄漏",c_elec:"电、电机、电子器件和光学",c_drive:"通过齿轮、螺纹、链条、拉索、弹簧、刹车和气杆传递的力",c_soft:"柔性或有黏性的材料，以及门的微小下垂",c_setup:"测试配置尚未就绪：例如从折叠或打开的状态开始、一次运行中做多个动作、载荷随设计尺寸变化、需要固定到墙上",c_other:"其他：热和火、声音、切割、绘图质量、需要人行走或保持平衡；用户已有的零件；只能使用已有五金清单中的零件（在别处检查）",
+ g_all:"全部 150 个对象",g_name:"第",g_mine:"你的分组",g_task:"请判定本组对象的每一条要求。请先阅读“审核方法”：里面写明了遇到无法仿真的要求该怎么做。请独立完成：另一位标注人会标注同一组，之后比较两份结果。",g_copy:"复制我的标注结果",g_copied:"已复制。请粘贴到消息或文本文件中，发给组织者。",g_copyfail:"浏览器拒绝了复制。请选中下面的文本手动复制。",g_keep:"完成之前请一直使用同一个浏览器。如果页面提示无法在线保存，你的回答仍会保存在本浏览器中：完成后（以及中途备份时）请点击“复制我的标注结果”。",g_change:"显示全部对象",
+ progress:"审核进度",p_mine:"你的审核",p_all:"全部审核人",p_objs:"个对象已完成",p_reqs:"条要求已判定",p_fix:"条标记为需要修改",p_people:"位审核人",p_none:"还没有保存任何审核。",p_local:"审核结果只保存在本浏览器中：当前视图无法使用共享存储。",refresh:"刷新",start:"开始审核",
+ search:"搜索名称或 id",all_sets:"全部集合",all_states:"任意审核状态",st_todo:"未开始",st_part:"进行中",st_done:"已完成",st_fix:"含修改意见",
+ all_flags:"不加筛选",fl_none:"含没有测试的要求",fl_assumed:"含假设数值",fl_elec:"电子部件较多",fl_scale:"初始设计比例错误",
+ shown:"已显示",of:"/",pick:"在左侧选择一个对象开始审核。",back:"返回列表",
+ ref_img:"提供给模型的参考图",s0_img:"初始设计（s0）",request:"客户需求",original:"原文（English）",show_orig:"显示英文原文",
+ standards:"标准",roles:"测试所依赖的零件名称",reqs:"要求及其验收",
+ from_request:"来自需求",implied:"对象隐含",lv_essential:"必需",lv_important:"重要",lv_minor:"次要",lv_draft:"等级为草稿",
+ accepted_by:"验收方式",raw:"精确定义",more:"来源、备注与对照",frames:"该仿真在一个已修订试点设计上的画面",
+ x_note:"备注",x_ref:"来源",x_assumed:"假设值",x_assumed_why:"为何假设",x_fails_when:"何时失败",x_affordance:"功能",x_engine_gap:"仿真器缺口",x_weak:"弱测试",x_why:"原因",x_level:"重要性",x_controls:"对照",
+ latest:"最近一次存储的结果",ev_tag_s0:"s0",facts:"测得的事实",
+ v_ok:"合理",v_fix:"需要修改",v_unsure:"不确定",
+ i_req:"要求本身",i_value:"某个数值或限值",i_test:"测试没有检验它",i_sim:"仿真不符合实际",i_form:"应换一种测试形式",i_dup:"重复",i_tr:"翻译有误",
+ note_ph:"应该改什么，为什么",o_note_ph:"该对象整体缺少的内容：没人写的要求、错误的需求、错误的图片",o_verdict:"整个对象",o_ok:"数据包可用",o_fix:"数据包需要返工",
+ judged:"已判定",all_ok:"其余全部标为合理",next:"保存并进入下一个对象",prev:"上一个",
+ saving:"保存中…",saved:"已保存",local:"已保存在本浏览器",err:"未保存到云端，已保存在本浏览器",unreach:"暂时连不上存储，已保存在本浏览器",
+ unused:"已定义但没有任何要求使用的仿真",ch_stander:"站立的人",ch_occupant:"坐着的人",ch_attendant:"推行的人",ch_force_down:"向下的力",ch_force_up:"向上的力",ch_force_side:"水平力",ch_force_diag:"斜向力",ch_operate:"手移动",ch_hand_max:"手力上限",ch_stop:"必须在此之前停住",ch_drop:"跌落高度",ch_slope:"坡度",ch_tilt:"倾斜扫描",ch_floor_mu:"地面摩擦系数",ch_floor:"地面",ch_lock_wheels:"车轮锁定",ch_foot_stops:"脚部抵住挡块",ch_restrain:"被固定",ch_lab:"实验室式测试",ch_judged:"判定项",missing_run:"该仿真被引用但没有定义",
+ g_title:"审核方法",g_lede:"你检查的是数据，而不是某个设计。对每条要求问两个问题。",
+ g1:"对这个对象和这份需求来说，这条要求本身合理吗？没有任何真实产品能满足、或客户根本不需要的要求，就是错的。",
+ g2:"验收测试是否在检验这条要求，数值是否合理？请阅读力、质量、行程或尺寸限值。所有设计都能通过、或没有设计能通过的测试，就是错的。",
+ g3:"选择“合理”“需要修改”或“不确定”。选后两者时，勾选问题所在并写一句话。",
+ g4:"看完一个对象后，补充整体上缺少的内容（例如没人写的要求），然后进入下一个对象。你的回答会自动保存。",
+ g_keys:"快捷键",g_k1:"下一条或上一条要求",g_k2:"合理、需要修改、不确定",g_lang:"由人为基准撰写的文字已被翻译；标识符、数字、单位和标准保持原样。译文由机器生成，并检查过数字是否一致。如果读起来不对，请打开英文原文并勾选“翻译有误”。",
+ g_priv:"你的回答随本页面保存在你的账号下。页面所有者及其编辑者可以读取这些回答，并看到保存时间。"},
+hi:{title:"आवश्यकता और स्वीकृति समीक्षा",nav_overview:"सारांश",nav_objects:"वस्तुएँ",nav_guide:"समीक्षा कैसे करें",
+ lede:"बेंचमार्क की हर वस्तु के साथ ग्राहक का अनुरोध, आवश्यकताओं की सूची और हर आवश्यकता का अपना स्वीकृति परीक्षण है। प्रयोगों में उपयोग से पहले एक व्यक्ति जाँचता है कि हर आवश्यकता उचित है और उसका परीक्षण सचमुच उसी को परखता है।",
+ t_objects:"वस्तुएँ",t_reqs:"आवश्यकताएँ",t_runs:"सिमुलेशन रन",t_std:"उद्धृत मानक",t_perobj:"प्रति वस्तु",t_used:"किसी आवश्यकता में प्रयुक्त",t_defined:"परिभाषित",
+ sets:"वस्तु समूह",set_pilot:"पायलट (core, मॉडल द्वारा संशोधित)",set_core:"Core",set_real_image:"विस्तारित: असली फ़ोटो से",set_lmbuild_ext:"विस्तारित: LMBuild कार्य",
+ set_note:"Core = 150 गैर-LEGO LMBuild core कार्य। विस्तारित = 150 मसौदा पैकेज। केवल 10 पायलट वस्तुओं को मॉडल ने संशोधित किया है (समूह A, B, C)।",
+ how_accepted:"आवश्यकताएँ कैसे स्वीकार की जाती हैं",how_note:"हर आवश्यकता उसके सबसे मज़बूत परीक्षण रूप के अनुसार एक बार गिनी गई है। बिना परीक्षण वाली आवश्यकता कार्य में रहती है, पर कभी उत्तीर्ण नहीं गिनी जाती।",
+ k_sim:"उपयोग सिमुलेशन",k_static:"ज्यामिति या द्रव्यमान माप",k_formula:"इंजीनियरिंग सूत्र",k_design:"डिज़ाइन विशेषता जाँच",k_cost:"लागत अनुमान",k_none:"अभी सत्यापित नहीं",k_pending:"सिम्युलेटर सुविधा की प्रतीक्षा",
+ src:"आवश्यकताएँ कहाँ से आती हैं",src_request:"अनुरोध में लिखी हुई",src_implied:"वस्तु से निहित",src_note:"निहित = वह काम जो वस्तु को करना ही है, भले अनुरोध में न लिखा हो (सीढ़ी मुड़ती है, व्हीलचेयर मुड़ सकती है)।",
+ runkinds:"सिमुलेशन क्या करते हैं",rk_operate:"व्यक्ति किसी भाग को चलाता है (खोलना, मोड़ना, घुमाना, खींचना)",rk_force:"बताया गया बल लगाया जाता है",rk_rest:"वस्तु बिना भार के फ़र्श पर खड़ी है",rk_drop:"गिराना या नीचे रखना",rk_tilt:"ढलान या झुकाव पर स्थिरता",rk_person:"व्यक्ति उस पर बैठता या खड़ा होता है",rk_travel:"धकेलना, लुढ़काना या मोड़ना",
+ quality:"डेटा की ज्ञात कमज़ोरियाँ",q_assumed:"आवश्यकताएँ जिनका मान एक धारणा है, मानक या अनुरोध से नहीं",q_weak:"आवश्यकताएँ जो केवल भाग के नाम से जाँची जाती हैं",q_partly:"आवश्यकताएँ जिनका केवल एक हिस्सा परखा गया है (बाकी सिम्युलेटर की प्रतीक्षा में)",q_none:"आवश्यकताएँ जिनका कोई परीक्षण नहीं है",q_ctl:"आवश्यकताएँ जिनके लिए दर्ज नियंत्रण दिखाता है कि परीक्षण भेद करता है",q_levels:"वस्तुएँ जिनमें महत्व स्तर हैं (अनिवार्य, महत्वपूर्ण, गौण)",q_status:"पैकेज जिनकी अब तक किसी व्यक्ति ने समीक्षा की है",
+ evid:"संग्रहीत रन क्या बताते हैं",evid_note:"प्रारंभिक डिज़ाइन (s0) बिना फास्टनर का कच्चा मॉडल आउटपुट है, इसलिए अधिकांश सिमुलेशन स्वाभाविक रूप से विफल होते हैं: यह रन केवल दिखाता है कि हर परीक्षण चलता है और निर्णय देता है। पायलट परिणाम 2026-12-16 के कई सिम्युलेटर संस्करणों से हैं और कुछ पुराने माने गए हैं।",
+ ev_s0:"प्रारंभिक डिज़ाइन (s0), सभी 300 वस्तुएँ",ev_s1:"पायलट, पहला संशोधन (s1), 10 वस्तुएँ",c_RAN_PASS:"उत्तीर्ण",c_RAN_FAIL:"विफल",c_NOT_VERIFIED:"सत्यापित नहीं",c_TIMEOUT:"समय समाप्त",c_SUSPECT_PACKAGE_ERROR:"परीक्षण परिभाषा संदिग्ध",
+ topstd:"सबसे अधिक उद्धृत मानक",std:"मानक",nobj:"वस्तुएँ",
+ ns_plan:"अभी सिमुलेशन नहीं (परीक्षण संभव है)",ns_planp:"हमारे विचार से इसका परीक्षण हो सकता है, पर वह अभी तैयार नहीं है। आवश्यकता और दिखाए गए परीक्षणों पर निर्णय दें; छूटे भाग को अनदेखा करें।",ns_type:"प्रकार",ns_q:"हमारे विचार से सिमुलेशन इसे नहीं जाँच सकता। क्या आप सहमत हैं?",ns_agree:"सहमत: सिमुलेशन संभव नहीं",ns_can:"असहमत: परीक्षण हो सकता है",ns_uns:"अनिश्चित",ns_howph:"परीक्षण कैसे हो सकता है? एक वाक्य काफ़ी है।",ns_prog:"प्रकारों की पुष्टि हुई",ns_d0:"“सिमुलेशन संभव नहीं” वाला कार्ड: अतिरिक्त प्रश्न का उत्तर भी दें कि आप हमारे दिए प्रकार से सहमत हैं या नहीं। यदि परीक्षण हो सकता है, तो एक वाक्य में बताएँ कैसे।",ns_dp:"“अभी सिमुलेशन नहीं” वाला कार्ड: कोई अतिरिक्त प्रश्न नहीं। यह परीक्षण बाद में जोड़ा जा सकता है।",
+ in_h:"हम क्या कर रहे हैं",in_p:"हम एक बेंचमार्क बना रहे हैं जिसमें AI मॉडल असली वस्तुएँ डिज़ाइन करते हैं। डिज़ाइन को निष्पक्ष अंक देने के लिए हम हर ग्राहक अनुरोध को आवश्यकताओं की सूची में बदलते हैं और हर आवश्यकता को उसका अपना परीक्षण देते हैं। अधिकतर परीक्षण भौतिक सिमुलेशन हैं; कुछ माप या सूत्र हैं। इनका उपयोग करने से पहले लोगों को जाँचना है कि ये समझदार हैं या नहीं।",in_map:"अनुरोध सिमुलेशन कैसे बनता है (उदाहरण: डबल बेड)",in_1:"ग्राहक अनुरोध",in_1x:"“इसे हम दोनों के लेटने का भार सुरक्षा मार्जिन के साथ सहना चाहिए।” दो वयस्क, हर एक 110 kg तक, और लगभग 30 kg का गद्दा।",in_2:"आवश्यकता",in_2x:"यह 110 kg तक के दो वयस्कों और 30 kg के गद्दे का भार सुरक्षा मार्जिन के साथ सहता है।",in_3:"सिमुलेशन",in_3x:"दो लोगों का भार (× 1.5) और गद्दे का भार (× 1.35), कुल 3,635 N, सभी पट्टियों पर बराबर बाँटकर बनाए रखा जाता है।",in_4:"उत्तीर्ण जब",in_4x:"कोई फास्टनर नहीं टूटता, कुछ अलग नहीं होता, कोई भाग 20 mm से अधिक नहीं खिसकता और बेड सीधा रहता है।",in_do:"आपको क्या करना है",in_d1:"अपने समूह की एक वस्तु खोलें और ग्राहक अनुरोध पढ़ें।",in_d2:"हर आवश्यकता के लिए तीन बातें जाँचें: क्या आवश्यकता समझदार है, क्या परीक्षण सचमुच उसे जाँचता है, और क्या उत्तीर्ण होने की सीमा सही है?",in_d3:"उचित, बदलाव चाहिए या अनिश्चित चुनें। अंतिम दो में बताइए क्या गलत है और एक वाक्य लिखिए।",in_d4:"पूरा होने पर “मेरे परिणाम कॉपी करें” दबाएँ और टेक्स्ट आयोजक को भेजें।",in_nh:"slat_1 जैसे भागों के नामों के बारे में",in_np:"slat_1 … slat_13 जैसे नाम वस्तु के शुरुआती डिज़ाइन से आते हैं, या भूमिकाओं के नाम हैं जिन्हें हम परीक्षण से पहले डिज़ाइन के भागों से मिलाते हैं। आपको नाम या भागों की संख्या जाँचने की ज़रूरत नहीं। परीक्षण के विचार को आँकें: यहाँ, भार सभी पट्टियों पर बँटता है। यदि किसी दूसरी तरह से बने अच्छे डिज़ाइन के लिए परीक्षण का कोई अर्थ न हो, तो “बदलाव चाहिए” चुनें, “जो किया जाता है वह आवश्यकता को नहीं परखता” पर निशान लगाएँ और लिखें “इसी बनावट पर निर्भर”।",in_names:"भागों के नाम शुरुआती डिज़ाइन या भूमिका से आते हैं; नाम नहीं, परीक्षण के विचार को आँकें।",
+ v_h:"शुरुआती डिज़ाइन",v_p:"चित्र वह डिज़ाइन दिखाते हैं जिससे हर AI मॉडल शुरू करता है। ये केवल यह दिखाने के लिए हैं कि परीक्षण किन भागों पर काम करता है: परीक्षण को आँकें, इस डिज़ाइन को नहीं। घुमाने के लिए खींचें।",v_alt:"वस्तु का 3D चित्र, परखे जाने वाले भाग चिह्नित",v_load:"यहाँ बल लगता है",v_op:"हाथ से चलाया जाता है",v_held:"स्थिर पकड़ा गया",v_missing:"शुरुआती डिज़ाइन में नहीं है, इसलिए नहीं दिखाया गया:",v_off:"इस ब्राउज़र में 3D चित्र नहीं दिख सकता।",v_zin:"बड़ा करें",v_zout:"छोटा करें",v_reset:"दृश्य रीसेट करें",v_where:"कहाँ काम करता है",in_pic:"हर सिमुलेशन के साथ शुरुआती डिज़ाइन का चित्र है: नारंगी = यहाँ बल लगता है, नीला = हाथ से चलाया जाने वाला भाग, धूसर = स्थिर पकड़ा गया भाग। घुमाने के लिए चित्र को खींचें।",
+ ns_h:"जिन आवश्यकताओं का पूरा सिमुलेशन नहीं है",ns_p:"हमारा सिम्युलेटर हर पुर्ज़े को कठोर मानता है और संपर्क, भार, धक्का, खिंचाव, चलने वाले पुर्ज़े और पलटना जाँचता है। असली उत्पाद की हर बात वह नहीं जाँच सकता। ऐसी आवश्यकताएँ जानबूझकर डेटा में रखी गई हैं: डिज़ाइनर को इनका ध्यान रखना ही है। इन्हें “असत्यापित” गिना जाता है, पास या फेल नहीं।",ns_full:"सिमुलेशन संभव नहीं",ns_part:"आंशिक सिमुलेशन",ns_fullp:"इस आवश्यकता का कोई परीक्षण नहीं है। केवल आवश्यकता (भाग 1) पर निर्णय दें।",ns_partp:"इस आवश्यकता के एक भाग का परीक्षण अभी नहीं है। आवश्यकता और दिखाए गए परीक्षणों पर निर्णय दें; छूटे भाग को अनदेखा करें।",ns_do:"क्या करें",ns_d1:"“सिमुलेशन संभव नहीं” वाला कार्ड: केवल यह देखें कि आवश्यकता इस वस्तु के लिए उचित है या नहीं। उचित हो तो “उचित” चुनें। केवल परीक्षण न होने के कारण “बदलाव चाहिए” न चुनें।",ns_d2:"“आंशिक सिमुलेशन” या “अभी सिमुलेशन नहीं” वाला कार्ड: आवश्यकता और दिखाए गए परीक्षणों पर निर्णय दें। जो भाग सिम्युलेटर की प्रतीक्षा में है उसे अनदेखा करें।",ns_d3:"सरल माप या सूत्र भी परीक्षण माना जाता है।",ns_d4:"यदि सिमुलेशन दिखाया गया है पर वह वास्तव में आवश्यकता को नहीं जाँच सकता, तो “बदलाव चाहिए” चुनें, गलती पर निशान लगाएँ और कारण लिखें।",ns_why:"सिमुलेशन क्यों नहीं हो सकता",ns_list:"कारण के अनुसार पूरी सूची",ns_n:"आवश्यकताएँ",ns_time:"प्रति व्यक्ति लगभग 730 आवश्यकताएँ: 30 सेकंड प्रति आवश्यकता से लगभग 6 घंटे। आप कभी भी रुककर उसी ब्राउज़र में आगे बढ़ सकते हैं।",c_wear:"वर्षों का उपयोग: घिसाव, थकान, जोड़ों का ढीला होना, शेल्फ़ का धीरे-धीरे झुकना",c_impact:"हथौड़े की चोट, ज़ोर से बंद होना, और गिरने के बाद दरार या क्षति (गिरने पर पुर्ज़े अलग होते हैं या नहीं, इसका सिमुलेशन हो सकता है)",c_fluid:"पानी, भाप, फुहार, दबाव और रिसाव",c_elec:"बिजली, मोटर, इलेक्ट्रॉनिक्स और प्रकाशिकी",c_drive:"गियर, चूड़ी, चेन, केबल, स्प्रिंग, ब्रेक और गैस लिफ़्ट से पहुँचने वाला बल",c_soft:"लचीली या चिपचिपी सामग्री, और दरवाज़े का बहुत छोटा झुकाव",c_setup:"परीक्षण की व्यवस्था अभी तैयार नहीं: जैसे मुड़ी या खुली स्थिति से शुरू करना, एक बार में कई क्रियाएँ, डिज़ाइन के आकार के अनुसार भार, या दीवार से जोड़ना",c_other:"अन्य: गर्मी और आग, ध्वनि, काटना, चित्र की गुणवत्ता, चलता या संतुलन बनाता व्यक्ति; उपयोगकर्ता के अपने पुर्ज़े; केवल अपने पास के हार्डवेयर की सूची के पुर्ज़े (कहीं और जाँचा जाता है)",
+ g_all:"सभी 150 वस्तुएँ",g_name:"समूह",g_mine:"आपका समूह",g_task:"इस समूह की वस्तुओं की हर आवश्यकता पर निर्णय दें। पहले “समीक्षा कैसे करें” पढ़ें: उसमें लिखा है कि जिस आवश्यकता का सिमुलेशन नहीं हो सकता उसका क्या करें। अकेले काम करें: कोई दूसरा व्यक्ति भी यही समूह देखता है और दोनों परिणामों की तुलना होती है।",g_copy:"मेरे परिणाम कॉपी करें",g_copied:"कॉपी हो गया। इसे संदेश या टेक्स्ट फ़ाइल में पेस्ट करके आयोजक को भेजें।",g_copyfail:"ब्राउज़र ने कॉपी नहीं किया। नीचे का टेक्स्ट चुनकर कॉपी करें।",g_keep:"पूरा होने तक एक ही ब्राउज़र का उपयोग करें। यदि पृष्ठ ऑनलाइन सहेज न पाए, तो भी आपके उत्तर इस ब्राउज़र में रहते हैं: अंत में (और बीच-बीच में बैकअप के लिए) परिणाम कॉपी करें।",g_change:"सभी वस्तुएँ दिखाएँ",
+ progress:"समीक्षा की प्रगति",p_mine:"आपकी समीक्षा",p_all:"सभी समीक्षक",p_objs:"वस्तुएँ पूरी",p_reqs:"आवश्यकताओं पर निर्णय",p_fix:"बदलाव के लिए चिह्नित",p_people:"समीक्षक",p_none:"अभी कोई समीक्षा सहेजी नहीं गई।",p_local:"समीक्षाएँ केवल इसी ब्राउज़र में रखी जा रही हैं: इस दृश्य में साझा भंडार उपलब्ध नहीं है।",refresh:"ताज़ा करें",start:"समीक्षा शुरू करें",
+ search:"नाम या id खोजें",all_sets:"सभी समूह",all_states:"कोई भी समीक्षा स्थिति",st_todo:"शुरू नहीं",st_part:"जारी",st_done:"पूरी",st_fix:"बदलाव का अनुरोध है",
+ all_flags:"कोई अतिरिक्त फ़िल्टर नहीं",fl_none:"बिना परीक्षण वाली आवश्यकता है",fl_assumed:"धारित मान हैं",fl_elec:"इलेक्ट्रॉनिक्स अधिक",fl_scale:"प्रारंभिक डिज़ाइन गलत पैमाने पर",
+ shown:"दिखाए गए",of:"में से",pick:"समीक्षा के लिए बाईं ओर से एक वस्तु चुनें।",back:"सूची पर वापस",
+ ref_img:"मॉडल को दी गई संदर्भ छवि",s0_img:"प्रारंभिक डिज़ाइन (s0)",request:"ग्राहक का अनुरोध",original:"मूल (English)",show_orig:"अंग्रेज़ी मूल दिखाएँ",
+ standards:"मानक",roles:"भागों के नाम जिन पर परीक्षण निर्भर हैं",reqs:"आवश्यकताएँ और उनकी स्वीकृति",
+ from_request:"अनुरोध से",implied:"वस्तु से निहित",lv_essential:"अनिवार्य",lv_important:"महत्वपूर्ण",lv_minor:"गौण",lv_draft:"स्तर मसौदा है",
+ accepted_by:"स्वीकृति का तरीका",raw:"सटीक परिभाषा",more:"स्रोत, टिप्पणियाँ और नियंत्रण",frames:"संशोधित पायलट डिज़ाइन पर इस सिमुलेशन के फ़्रेम",
+ x_note:"टिप्पणी",x_ref:"स्रोत",x_assumed:"धारित मान",x_assumed_why:"धारणा क्यों",x_fails_when:"कब विफल होता है",x_affordance:"उपयोग क्षमता",x_engine_gap:"सिम्युलेटर की कमी",x_weak:"कमज़ोर परीक्षण",x_why:"कारण",x_level:"महत्व",x_controls:"नियंत्रण",
+ latest:"नवीनतम संग्रहीत परिणाम",ev_tag_s0:"s0",facts:"मापे गए तथ्य",
+ v_ok:"उचित",v_fix:"बदलाव चाहिए",v_unsure:"अनिश्चित",
+ i_req:"आवश्यकता स्वयं",i_value:"कोई संख्या या सीमा",i_test:"परीक्षण इसे नहीं परखता",i_sim:"सिमुलेशन अवास्तविक है",i_form:"दूसरे प्रकार का परीक्षण होना चाहिए",i_dup:"दोहराव",i_tr:"अनुवाद गलत है",
+ note_ph:"क्या बदलना चाहिए, और क्यों",o_note_ph:"इस वस्तु में जो कुछ भी छूटा है: कोई न लिखी गई आवश्यकता, गलत अनुरोध, गलत चित्र",o_verdict:"पूरी वस्तु",o_ok:"पैकेज उपयोग योग्य है",o_fix:"पैकेज पर काम चाहिए",
+ judged:"पर निर्णय",all_ok:"बाकी को उचित चिह्नित करें",next:"सहेजें और अगली वस्तु",prev:"पिछली",
+ saving:"सहेजा जा रहा है…",saved:"सहेजा गया",local:"इस ब्राउज़र में रखा गया",err:"सहेजा नहीं गया, इस ब्राउज़र में रखा गया",unreach:"भंडार तक अभी पहुँच नहीं, इस ब्राउज़र में रखा गया",
+ unused:"परिभाषित सिमुलेशन जिन्हें कोई आवश्यकता उपयोग नहीं करती",ch_stander:"खड़ा व्यक्ति",ch_occupant:"बैठा व्यक्ति",ch_attendant:"धकेलने वाला व्यक्ति",ch_force_down:"नीचे की ओर बल",ch_force_up:"ऊपर की ओर बल",ch_force_side:"क्षैतिज बल",ch_force_diag:"तिरछा बल",ch_operate:"हाथ चलाता है",ch_hand_max:"हाथ का अधिकतम बल",ch_stop:"इससे पहले रुकना चाहिए",ch_drop:"गिराने की ऊँचाई",ch_slope:"ढलान",ch_tilt:"झुकाव जाँच",ch_floor_mu:"फ़र्श का घर्षण",ch_floor:"फ़र्श",ch_lock_wheels:"पहिये बंद",ch_foot_stops:"पाँव रोक से सटे",ch_restrain:"स्थिर पकड़ा गया",ch_lab:"प्रयोगशाला जैसा परीक्षण",ch_judged:"निर्णय का आधार",missing_run:"यह सिमुलेशन नामित है पर परिभाषित नहीं",
+ g_title:"समीक्षा कैसे करें",g_lede:"आप डेटा जाँच रहे हैं, किसी डिज़ाइन को नहीं। हर आवश्यकता के लिए दो प्रश्न पूछें।",
+ g1:"क्या यह आवश्यकता इस वस्तु और इस अनुरोध के लिए उचित है? जिसे कोई असली उत्पाद पूरा नहीं करता, या जिसकी ग्राहक को ज़रूरत ही नहीं, वह गलत है।",
+ g2:"क्या स्वीकृति परीक्षण उसी आवश्यकता को, समझदार संख्याओं के साथ परखता है? बल, द्रव्यमान, चाल या आकार की सीमाएँ पढ़ें। जिस परीक्षण को हर डिज़ाइन पास कर ले, या कोई भी पास न कर सके, वह गलत है।",
+ g3:"उचित, बदलाव चाहिए या अनिश्चित चुनें। अंतिम दो में बताइए क्या गलत है और एक वाक्य लिखिए।",
+ g4:"वस्तु के अंत में जो कुछ समग्र रूप से छूटा है (कोई न लिखी गई आवश्यकता) जोड़ें, फिर अगली वस्तु पर जाएँ। आपके उत्तर अपने आप सहेजे जाते हैं।",
+ g_keys:"कुंजियाँ",g_k1:"अगली या पिछली आवश्यकता",g_k2:"उचित, बदलाव चाहिए, अनिश्चित",g_lang:"बेंचमार्क के लिए लोगों द्वारा लिखे गए पाठ अनूदित हैं; पहचानकर्ता, संख्याएँ, इकाइयाँ और मानक जैसे हैं वैसे रहते हैं। अनुवाद मशीन से बने हैं और संख्याओं के मिलान के लिए जाँचे गए हैं। कुछ गलत लगे तो अंग्रेज़ी मूल खोलें और “अनुवाद गलत है” चुनें।",
+ g_priv:"आपके उत्तर इस पृष्ठ के साथ आपके खाते के अंतर्गत संग्रहीत होते हैं। पृष्ठ का स्वामी और उसके संपादक इन्हें पढ़ सकते हैं और देख सकते हैं कि कब सहेजे गए।"}
+};
+/* v2 (2026-12-17): the page checks the evaluation dimensions, not results */
+const UI2 = {
+en:{title:"Are our evaluation dimensions right?",
+ goal_h:"What you are checking",
+ goal:"For every requirement of every object, decide whether the way we evaluate it is reasonable: (1) the requirement itself, (2) what we do to the object to test it (for a simulation: the initial set-up and the actions, in order), and (3) what counts as success. You judge the test, not any design: no design results are shown here.",
+ sec_req:"What is required",sec_how:"How we test it",sec_pass:"Pass when",pass_all:"all of these hold",
+ init:"Initial set-up of the simulation",act:"What we do, in order",in_short:"Summary written for the model",
+ sources:"Where the numbers come from",
+ i_req:"The requirement is wrong or not needed",i_how:"What we do does not test the requirement",i_setup:"The initial set-up is unrealistic",i_pass:"The success measure or limit is wrong",i_missing:"Something else should also be checked",i_dup:"Duplicate",i_tr:"Translation is wrong",
+ ov_dims:"Evaluation dimensions to review",ov_tests:"How the requirements are tested",ov_simk:"What the simulations do to the object",
+ g_lede:"You are checking the evaluation, not a design. Every requirement card has three parts; read them in order.",
+ g1:"What is required: is this a sensible requirement for this object and this customer request? Would a real product be expected to meet it?",
+ g2:"How we test it: does the test act on the object in the way the requirement means? For a simulation, check the initial set-up (floor, how the object stands or is held, who is there, which parts are fixed) and each action (force, direction, point, travel, speed, hand-force limit).",
+ g3:"Pass when: is the success measure right, and are the limits sensible (not so loose that everything passes, not so strict that no real product could)?",
+ g4:"Choose Reasonable, Needs a change or Unsure. For the last two, tick what is wrong and write one sentence. At the end of an object, note anything that is missing, then go on. Answers save by themselves.",
+ g_conv:"Conventions used in every simulation",
+ g_c1:"Every part is its own rigid body; its mass comes from its geometry and material. Parts push on each other only by contact. Two parts are one only if the design names a process (weld, glue, rivet, press fit) and they touch.",
+ g_c2:"Bolts and screws are bodies pinned in their holes, with capacities from EN 1993-1-8 / EN 1999-1-1 / EN 1995-1-1; above capacity for 20 ms they break.",
+ g_c3:"Every action is done by a modelled person whose force is capped at stated human limits; lab tests apply a standard load to a named part. Use loads carry a factor of 1.5 where a standard asks for it (110 kg sitter becomes 165 kg).",
+ g_c4:"The simulator never repairs a design: no added stops, latches or glue."},
+zh:{title:"我们的评估维度合理吗？",
+ goal_h:"你要检查什么",
+ goal:"针对每个对象的每条要求，判断我们的评估方式是否合理：(1) 要求本身；(2) 我们对物体做了什么来测试它（若是仿真：初始配置和按顺序的操作）；(3) 怎样算成功。你评判的是测试本身，而不是任何设计：这里不显示任何设计的结果。",
+ sec_req:"要求是什么",sec_how:"我们如何测试",sec_pass:"通过条件",pass_all:"以下各项全部成立",
+ init:"仿真的初始配置",act:"我们按顺序做什么",in_short:"写给模型的概述",
+ sources:"数值来源",
+ i_req:"要求本身有误或不需要",i_how:"所做的操作没有检验这条要求",i_setup:"初始配置不符合实际",i_pass:"成功判据或限值有误",i_missing:"还应检查其他内容",i_dup:"重复",i_tr:"翻译有误",
+ ov_dims:"待审核的评估维度",ov_tests:"要求如何被测试",ov_simk:"仿真对物体做了什么",
+ g_lede:"你检查的是评估方式，而不是设计。每张要求卡片有三部分，请按顺序阅读。",
+ g1:"要求是什么：对这个对象和这份客户需求来说，这是合理的要求吗？真实产品通常需要满足它吗？",
+ g2:"我们如何测试：测试是否按要求的含义作用在物体上？若是仿真，请检查初始配置（地面、物体如何放置或被固定、有谁在场、哪些零件被固定）和每一步操作（力、方向、作用点、行程、速度、手力上限）。",
+ g3:"通过条件：成功判据是否正确，限值是否合理（不能宽松到什么都能通过，也不能严格到真实产品都做不到）？",
+ g4:"选择“合理”“需要修改”或“不确定”。选后两者时，勾选问题所在并写一句话。看完一个对象后，补充缺少的内容，然后继续。回答会自动保存。",
+ g_conv:"所有仿真共用的约定",
+ g_c1:"每个零件都是独立刚体，质量由几何与材料计算。零件之间只通过接触相互作用。只有当设计写明工艺（焊接、胶粘、铆接、压配）且两零件接触时，它们才算一体。",
+ g_c2:"螺栓和螺钉是插在孔中的实体，承载力按 EN 1993-1-8 / EN 1999-1-1 / EN 1995-1-1；超过承载力持续 20 ms 即断裂。",
+ g_c3:"每个操作都由建模的人完成，其力受规定的人体限值约束；实验室式测试在指定零件上施加标准载荷。标准要求时，使用载荷乘以 1.5 的系数（110 kg 的坐者变为 165 kg）。",
+ g_c4:"仿真器从不修补设计：不添加挡块、锁扣或胶水。"},
+hi:{title:"क्या हमारे मूल्यांकन आयाम सही हैं?",
+ goal_h:"आप क्या जाँच रहे हैं",
+ goal:"हर वस्तु की हर आवश्यकता के लिए तय करें कि हम उसे जिस तरह परखते हैं वह उचित है या नहीं: (1) आवश्यकता स्वयं, (2) उसे परखने के लिए हम वस्तु के साथ क्या करते हैं (सिमुलेशन में: प्रारंभिक व्यवस्था और क्रम से क्रियाएँ), और (3) सफलता किसे माना जाता है। आप परीक्षण को आँक रहे हैं, किसी डिज़ाइन को नहीं: यहाँ किसी डिज़ाइन के परिणाम नहीं दिखाए गए हैं।",
+ sec_req:"क्या आवश्यक है",sec_how:"हम इसे कैसे परखते हैं",sec_pass:"उत्तीर्ण जब",pass_all:"ये सभी सही हों",
+ init:"सिमुलेशन की प्रारंभिक व्यवस्था",act:"हम क्रम से क्या करते हैं",in_short:"मॉडल के लिए लिखा गया सारांश",
+ sources:"संख्याएँ कहाँ से आईं",
+ i_req:"आवश्यकता गलत है या ज़रूरी नहीं",i_how:"जो किया जाता है वह आवश्यकता को नहीं परखता",i_setup:"प्रारंभिक व्यवस्था अवास्तविक है",i_pass:"सफलता का माप या सीमा गलत है",i_missing:"कुछ और भी जाँचना चाहिए",i_dup:"दोहराव",i_tr:"अनुवाद गलत है",
+ ov_dims:"समीक्षा के लिए मूल्यांकन आयाम",ov_tests:"आवश्यकताएँ कैसे परखी जाती हैं",ov_simk:"सिमुलेशन वस्तु के साथ क्या करते हैं",
+ g_lede:"आप मूल्यांकन जाँच रहे हैं, कोई डिज़ाइन नहीं। हर आवश्यकता कार्ड के तीन भाग हैं; उन्हें क्रम से पढ़ें।",
+ g1:"क्या आवश्यक है: क्या इस वस्तु और इस ग्राहक अनुरोध के लिए यह समझदार आवश्यकता है? क्या किसी असली उत्पाद से इसकी अपेक्षा होगी?",
+ g2:"हम इसे कैसे परखते हैं: क्या परीक्षण वस्तु पर उसी तरह काम करता है जैसा आवश्यकता का अर्थ है? सिमुलेशन में प्रारंभिक व्यवस्था (फ़र्श, वस्तु कैसे खड़ी है या पकड़ी गई है, कौन मौजूद है, कौन से भाग स्थिर हैं) और हर क्रिया (बल, दिशा, बिंदु, चाल, गति, हाथ के बल की सीमा) जाँचें।",
+ g3:"उत्तीर्ण जब: क्या सफलता का माप सही है, और क्या सीमाएँ समझदार हैं (इतनी ढीली नहीं कि सब पास हो जाए, इतनी सख़्त नहीं कि कोई असली उत्पाद न कर सके)?",
+ g4:"उचित, बदलाव चाहिए या अनिश्चित चुनें। अंतिम दो में बताइए क्या गलत है और एक वाक्य लिखिए। वस्तु के अंत में जो छूटा है लिखें, फिर आगे बढ़ें। उत्तर अपने आप सहेजे जाते हैं।",
+ g_conv:"हर सिमुलेशन में प्रयुक्त नियम",
+ g_c1:"हर भाग अपना कठोर पिंड है; उसका द्रव्यमान ज्यामिति और सामग्री से आता है। भाग एक-दूसरे पर केवल संपर्क से बल डालते हैं। दो भाग तभी एक हैं जब डिज़ाइन कोई प्रक्रिया (वेल्ड, गोंद, रिवेट, प्रेस फ़िट) बताए और वे छूते हों।",
+ g_c2:"बोल्ट और पेंच अपने छेदों में पिन किए पिंड हैं, क्षमता EN 1993-1-8 / EN 1999-1-1 / EN 1995-1-1 से; 20 ms तक क्षमता से ऊपर भार पर टूट जाते हैं।",
+ g_c3:"हर क्रिया एक मॉडल किया गया व्यक्ति करता है जिसका बल बताई गई मानव सीमाओं तक सीमित है; प्रयोगशाला परीक्षण किसी नामित भाग पर मानक भार लगाते हैं। जहाँ मानक कहे, उपयोग भार 1.5 गुणा होते हैं (110 kg बैठने वाला 165 kg बनता है)।",
+ g_c4:"सिम्युलेटर कभी डिज़ाइन की मरम्मत नहीं करता: कोई रोक, कुंडी या गोंद नहीं जोड़ता।"}};
+for(const l in UI2)Object.assign(UI[l],UI2[l]);
+const UI3={
+en:{cm_req:"Comments on this requirement",cm_run:"Comments on this simulation",cm_obj:"Comments on this object",cm_all:"Feedback on the evaluation approach as a whole",
+ cm_all_p:"Anything about how we evaluate: kinds of tests that are missing, simulator conventions, load levels, wording, this page.",
+ cm_ph:"Write a comment…",cm_post:"Post",cm_del:"Delete",cm_k_c:"Comment",cm_k_q:"Question",cm_k_s:"Suggestion",cm_none:"No comments yet.",
+ cm_off:"Comments need the shared storage: open this page while signed in to claude.ai.",cm_wait:"Loading comments…",
+ cm_vis:"Comments are shared: everyone who can open this page can read them, with your name where it can be shown.",cm_latest:"Latest comments",cm_someone:"Someone",cm_you:"You",cm_n:"comments",cm_err:"Not posted, try again.",cm_on:"on",cm_general:"the evaluation approach",cm_obj_short:"object"},
+zh:{cm_req:"对这条要求的评论",cm_run:"对这个仿真的评论",cm_obj:"对这个对象的评论",cm_all:"对整体评估方法的反馈",
+ cm_all_p:"任何关于评估方式的意见：缺少的测试类型、仿真约定、载荷水平、措辞、本页面。",
+ cm_ph:"写评论…",cm_post:"发表",cm_del:"删除",cm_k_c:"评论",cm_k_q:"问题",cm_k_s:"建议",cm_none:"还没有评论。",
+ cm_off:"评论需要共享存储：请登录 claude.ai 后打开本页面。",cm_wait:"正在加载评论…",
+ cm_vis:"评论是共享的：能打开本页面的人都能看到，并在可显示时附上你的名字。",cm_latest:"最新评论",cm_someone:"某人",cm_you:"你",cm_n:"条评论",cm_err:"未发表，请重试。",cm_on:"关于",cm_general:"整体评估方法",cm_obj_short:"对象"},
+hi:{cm_req:"इस आवश्यकता पर टिप्पणियाँ",cm_run:"इस सिमुलेशन पर टिप्पणियाँ",cm_obj:"इस वस्तु पर टिप्पणियाँ",cm_all:"पूरे मूल्यांकन तरीके पर प्रतिक्रिया",
+ cm_all_p:"हम कैसे मूल्यांकन करते हैं इस बारे में कुछ भी: छूटे हुए परीक्षण प्रकार, सिम्युलेटर नियम, भार स्तर, शब्द, यह पृष्ठ।",
+ cm_ph:"टिप्पणी लिखें…",cm_post:"भेजें",cm_del:"हटाएँ",cm_k_c:"टिप्पणी",cm_k_q:"प्रश्न",cm_k_s:"सुझाव",cm_none:"अभी कोई टिप्पणी नहीं।",
+ cm_off:"टिप्पणियों के लिए साझा भंडार चाहिए: claude.ai में साइन इन करके यह पृष्ठ खोलें।",cm_wait:"टिप्पणियाँ लोड हो रही हैं…",
+ cm_vis:"टिप्पणियाँ साझा हैं: जो भी यह पृष्ठ खोल सकता है वह उन्हें पढ़ सकता है, जहाँ संभव हो आपके नाम के साथ।",cm_latest:"नवीनतम टिप्पणियाँ",cm_someone:"कोई",cm_you:"आप",cm_n:"टिप्पणियाँ",cm_err:"नहीं भेजी गई, फिर से कोशिश करें।",cm_on:"विषय",cm_general:"मूल्यांकन तरीका",cm_obj_short:"वस्तु"}};
+for(const l in UI3)Object.assign(UI[l],UI3[l]);
+const UI4={"en": {"title": "Simulation accuracy check", "nav_overview": "Instructions", "nav_guide": "Simulation limits", "v_ok": "Good", "v_fix": "Not really", "note_ph": "Feedback: what is wrong, or how to make it better", "note_lab": "Feedback", "fb_need": "Please say why in one sentence.", "goal": "Is the requirement sensible? Is the simulation accurate? Is the pass rule right? Three times yes: Good. Otherwise: Not really, and say why.", "in_d1": "Open an object. Read the customer request and look at the picture. Click a part name to see where that part is.", "in_d2": "Read each requirement, how we test it, and when it passes.", "in_d3": "Choose Good if all three make sense. Otherwise choose Not really and say why in one sentence.", "in_d4": "Answers save by themselves. You can stop at any time and continue later with the same name.", "in_pic": "In every test, underlined part names can be clicked: a small picture opens and shows the part.", "in_np": "The names come from the starting design of the object. You do not have to check names or the number of parts. Judge the idea of the test: here, that the weight is spread over all the slats. If the test would make no sense for a good design built in another way, choose Not really and write “depends on this construction”.", "v_h": "The object and its parts", "v_p": "Click a name, or click a part in the picture. Drag to turn. This is the starting design: it is here only to show what the names mean.", "v_alt": "3D picture of the object", "p_used": "Names used in the tests", "p_other": "Other parts", "p_all1": "all", "p_clear": "Show the whole object", "p_miss": "Not in the starting design, so it cannot be shown", "p_close": "Close the picture", "g_task": "Judge every requirement of these 50 objects. Work alone: another person judges the same objects on the same page, and the two results are compared. You do not see each other's answers.", "g_keep": "If the bar at the top says that your answers are kept in this browser only: press this button when you finish and send the text to the person who gave you this link.", "p_fix": "marked Not really", "who_h": "Your name", "who_p": "Your answers are saved under this name. Use the same name every time.", "who_go": "Start", "who_as": "You are", "who_ch": "Change name", "who_err": "Write your name first.", "warn": "Your answers are kept in this browser only. Use the same browser until you finish, then press the button and send the text to the person who gave you this link.", "ns_d1": "“Not verifiable due to simulation limitations”: judge only the requirement. If it is sensible, choose Good. The missing test is not a reason for Not really.", "ns_d2": "“Only partly verifiable …”: judge the requirement and the tests that are shown. Ignore the missing part.", "ns_d4": "If a simulation is shown but could not really check the requirement, choose Not really and say why.", "g_lede": "What our simulator can and cannot check, and the rules it uses.", "g_k2": "Good, Not really", "g_lang": "Translations are machine-made and checked for matching numbers. If a text reads wrong, tick “Show the English original”.", "g_priv": "If you are signed in and may save here, your answers are stored with this page under your account and the name you gave, and the page owner and its editors can read them. Otherwise they stay in this browser until you send them.", "in_names": "", "q_kick": "The question we ask you", "q_h": "Are our simulation-based evaluations accurate for what the customer asked?", "q_p": "AI models design objects from customer requests. We score each design with physics simulations. A score only means something if the simulation really tests what the customer asked for. You tell us where it does and where it does not.", "q_not": "You judge our simulation. You do not judge the design in the picture.", "q_size": "objects", "q_time": "2-3 hours in total; stop and continue whenever you like", "go": "Start", "cont": "Continue", "done_l": "done so far", "a_h": "Ask three questions about every requirement", "a1": "Is the requirement sensible?", "a1x": "Does it follow from the request, or is it something this object must obviously do?", "a2": "Is the simulation accurate?", "a2x": "Does it copy what happens in real use: the force in the right place, in the right direction, about the right size?", "a3": "Is the pass rule right?", "a3x": "Would a good design pass, and would a bad design fail?", "a_yes": "Three times yes: choose Good.", "a_no": "Any no: choose Not really and say why in one sentence.", "d_h": "Watch one example", "d_p": "A three-seat garden bench, from request to answer. No sound.", "d_off": "Your browser cannot play this video. The same example is written out below.", "e_h": "The same example in writing", "e_req": "Customer request", "e_reqx": "“I want a wooden three-seat garden bench with a backrest and armrests. Three adults of up to 110 kg sit on it together, and lean over the armrest at one end; it must not break or tip.”", "e_r": "Requirement", "e_s": "Simulation", "e_p": "Passes when", "e_why": "Why", "e1_r": "Three adults of up to 110 kg sit on it together.", "e1_s": "Three downward pushes of 1,619 N (110 kg × 1.5 for safety) at three places along `seat`.", "e1_p": "Nothing breaks or comes off, no part moves more than 20 mm, and the bench stays upright.", "e1_w": "Click the name `seat`: it is only one slat. Real people sit on all the slats, so this slat carries far too much.", "e1_f": "All three people are on one slat. The weight should be spread over the whole seat.", "e2_r": "Someone leans over the armrest at one end: it must not tip sideways.", "e2_s": "350 N down and 20 N outward on the armrest, and 250 N on the seat next to it.", "e2_p": "Everything stays together and the bench does not tip over.", "e2_w": "The force is on the armrest, as when a person leans there, and the pass rule is about tipping. All three answers are yes.", "e_alt1": "Garden bench with one seat slat marked in orange", "e_alt2": "Garden bench with the left armrest marked in orange", "e_fb": "Feedback", "h_h": "Good to know", "h1": "Common reasons for Not really: the force is in the wrong place; the force is far too large or too small; an important part of real use is missing; the pass rule is too strict or too loose.", "h2": "Part names are only labels. Click an underlined name to see where the force acts, then judge that place.", "h3": "The picture shows one possible design. If the test would make no sense for a good design built in another way, choose Not really and write “depends on this construction”.", "h4": "Some requirements are marked “Not verifiable due to simulation limitations”. There, judge only whether the requirement is sensible.", "h5": "Some checks are simple measurements, such as height or weight. Ask the same three questions.", "h6": "Not sure? Choose Not really and write what you are unsure about.", "ns_full": "Not verifiable due to simulation limitations", "ns_part": "Only partly verifiable due to simulation limitations", "ns_fullp": "Judge only the requirement (section 1). If it is sensible, choose Good.", "ns_partp": "Judge the requirement and the tests that are shown. Ignore the missing part.", "k_none": "Not verifiable", "k_pending": "Not verifiable", "ns_type": "Limitation", "ns_h": "Requirements not verifiable due to simulation limitations", "ns_p": "Our simulator treats every part as rigid. It checks contact, weight, pushing, pulling, moving parts and tipping. It cannot check everything a real product must do. Such requirements stay in the list, because a designer must still respect them. They never count as passed or failed.", "ns_list": "All of them, by limitation", "warn_done": "All done, thank you! Last step: press the button and send the text to the person who gave you this link."}, "zh": {"title": "仿真准确性检查", "nav_overview": "说明", "nav_guide": "仿真的局限", "v_ok": "好", "v_fix": "不太好", "note_ph": "反馈：哪里不对，或者怎样改更好", "note_lab": "反馈", "fb_need": "请用一句话说明原因。", "goal": "要求合理吗？仿真准确吗？通过标准合适吗？三个都是“是”就选“好”；否则选“不太好”，并说明原因。", "in_d1": "打开一个物体，阅读客户需求并看图。点击零件名，就能看到它在哪里。", "in_d2": "阅读每条要求、我们怎样测试、以及怎样算通过。", "in_d3": "三者都合理就选“好”；否则选“不太好”，并用一句话说明原因。", "in_d4": "回答会自动保存。可以随时停下，之后用同一个名字继续。", "in_pic": "测试说明里带下划线的零件名都可以点击：会弹出小图，标出该零件。", "in_np": "这些名称来自该物体的初始设计。你不需要检查名称或零件数量，只需判断测试的思路：在这个例子里，就是把重量分到所有床板条上。如果换一种结构的好设计，这个测试就说不通了，请选“不太好”，并写“依赖这种结构”。", "v_h": "物体和它的零件", "v_p": "点击名称，或直接点击图中的零件。拖动可旋转。这是初始设计，放在这里只是为了说明各个名称指的是什么。", "v_alt": "物体的三维图", "p_used": "测试中用到的名称", "p_other": "其他零件", "p_all1": "全部", "p_clear": "显示整个物体", "p_miss": "初始设计中没有这个零件，无法显示", "p_close": "关闭图片", "g_task": "请判断这 50 个物体的每一条要求。请独立完成：另一位标注人会在同一个页面标注同样的物体，之后比较两份结果。你们看不到彼此的回答。", "g_keep": "如果页面顶部提示回答只保存在这个浏览器里：完成后点击这个按钮，把内容发给给你链接的人。", "p_fix": "条选了“不太好”", "who_h": "你的名字", "who_p": "你的回答会保存在这个名字下。请每次都用同一个名字。", "who_go": "开始", "who_as": "当前标注人", "who_ch": "更换名字", "who_err": "请先填写名字。", "warn": "你的回答只保存在这个浏览器里。请一直用同一个浏览器，完成后点击按钮，把内容发给给你链接的人。", "ns_d1": "“因仿真局限而无法验证”：只判断要求本身。合理就选“好”。不要因为没有测试就选“不太好”。", "ns_d2": "“因仿真局限只能部分验证”：判断要求和已显示的测试，忽略缺少的部分。", "ns_d4": "如果显示了仿真，但它其实无法检验这条要求，请选“不太好”并说明原因。", "g_lede": "我们的仿真器能检查什么、不能检查什么，以及它使用的规则。", "g_k2": "好、不太好", "g_lang": "译文由机器生成，并检查过数字是否一致。如果读起来不对，请勾选“显示英文原文”。", "g_priv": "如果你已登录并且有权在此保存，回答会存在你的账号和所填名字之下，页面所有者及其编辑者可以读取。否则，回答只留在这个浏览器里，直到你发出去。", "in_names": "", "q_kick": "我们想请你回答的问题", "q_h": "针对客户的需求，我们基于仿真的评估准确吗？", "q_p": "AI 模型根据客户需求设计物体，我们用物理仿真给每个设计打分。只有仿真真正测到了客户的要求，分数才有意义。请你告诉我们：哪些地方测对了，哪些没有。", "q_not": "你评判的是我们的仿真，而不是图中的设计。", "q_size": "个物体", "q_time": "总共约 2–3 小时，可以随时停下、随时继续", "go": "开始", "cont": "继续", "done_l": "已完成", "a_h": "对每条要求问三个问题", "a1": "要求合理吗？", "a1x": "它是否来自客户需求，或者是这个物体显然必须做到的事？", "a2": "仿真准确吗？", "a2x": "它是否还原了真实使用：力的位置对、方向对、大小也差不多？", "a3": "通过标准合适吗？", "a3x": "好的设计能通过吗？差的设计会不通过吗？", "a_yes": "三个都是“是”：选“好”。", "a_no": "有任何一个“否”：选“不太好”，并用一句话说明原因。", "d_h": "看一个示范", "d_p": "以三人花园长椅为例，从需求到作答。视频没有声音。", "d_off": "你的浏览器无法播放这个视频，下面有同一个例子的文字版。", "e_h": "同一个例子的文字版", "e_req": "客户需求", "e_reqx": "“我想要一张带靠背和扶手的木质三人花园长椅。三名体重最多 110 kg 的成年人一起坐在上面，也会有人倚在一端的扶手上；它不能断裂，也不能倾翻。”", "e_r": "要求", "e_s": "仿真", "e_p": "通过条件", "e_why": "理由", "e1_r": "三名体重最多 110 kg 的成年人一起坐在上面。", "e1_s": "在 `seat` 上沿长度方向的三个位置，各向下施加 1,619 N（110 kg × 1.5 的安全系数）。", "e1_p": "没有东西断裂或脱落，零件移位不超过 20 mm，长椅保持直立。", "e1_w": "点击名称 `seat` 会发现，它只是一根板条。真人会坐在所有板条上，所以这根板条受的力过大。", "e1_f": "三个人的重量都压在一根板条上，应该分散到整个座面。", "e2_r": "有人倚在一端的扶手上：长椅不能向侧面倾翻。", "e2_s": "在扶手上向下施加 350 N、向外施加 20 N，并在旁边的座面上施加 250 N。", "e2_p": "所有零件保持在一起，长椅不倾翻。", "e2_w": "力作用在扶手上，和真人倚靠时一样；通过标准也正是看是否倾翻。三个问题的答案都是“是”。", "e_alt1": "花园长椅，一根座板条标成橙色", "e_alt2": "花园长椅，左扶手标成橙色", "e_fb": "反馈", "h_h": "标注提示", "h1": "选“不太好”的常见原因：力的位置不对；力明显过大或过小；漏掉了真实使用中的重要情况；通过标准太严或太松。", "h2": "零件名只是标签。点击带下划线的名称，看力作用在哪里，再判断这个位置对不对。", "h3": "图中只是一种可能的设计。如果换一种结构的好设计，这个测试就说不通了，请选“不太好”，并写“依赖这种结构”。", "h4": "有些要求标有“因仿真局限而无法验证”。这时只判断要求本身是否合理。", "h5": "有些检查只是简单的测量，例如高度或重量。同样问这三个问题。", "h6": "拿不准？选“不太好”，并写下你不确定的地方。", "ns_full": "因仿真局限而无法验证", "ns_part": "因仿真局限只能部分验证", "ns_fullp": "只判断要求本身（第 1 部分）。合理就选“好”。", "ns_partp": "判断要求和已显示的测试，忽略缺少的部分。", "k_none": "无法验证", "k_pending": "无法验证", "ns_type": "局限", "ns_h": "因仿真局限而无法验证的要求", "ns_p": "我们的仿真器把每个零件都当作刚体，能检查接触、重量、推、拉、活动部件和倾翻，但无法检查真实产品必须做到的所有事情。这些要求仍保留在列表中，因为设计者仍须遵守；它们不会被计为通过或失败。", "ns_list": "全部列表（按局限类型）", "warn_done": "全部完成，谢谢！最后一步：点击按钮，把内容发给给你链接的人。"}, "hi": {"title": "सिमुलेशन की सटीकता की जाँच", "nav_overview": "निर्देश", "nav_guide": "सिमुलेशन की सीमाएँ", "v_ok": "अच्छा", "v_fix": "ठीक नहीं", "note_ph": "प्रतिक्रिया: क्या गलत है, या इसे बेहतर कैसे करें", "note_lab": "प्रतिक्रिया", "fb_need": "कृपया एक वाक्य में कारण लिखें।", "goal": "क्या आवश्यकता उचित है? क्या सिमुलेशन सटीक है? क्या पास होने का नियम सही है? तीनों हाँ: “अच्छा”। नहीं तो: “ठीक नहीं”, और कारण लिखें।", "in_d1": "एक वस्तु खोलें। ग्राहक का अनुरोध पढ़ें और चित्र देखें। भाग का नाम दबाएँ, तो दिखेगा कि वह कहाँ है।", "in_d2": "हर आवश्यकता, हम उसे कैसे परखते हैं, और वह कब पास होती है, यह पढ़ें।", "in_d3": "तीनों ठीक लगें तो “अच्छा” चुनें। नहीं तो “ठीक नहीं” चुनें और एक वाक्य में कारण लिखें।", "in_d4": "उत्तर अपने आप सहेजे जाते हैं। कभी भी रुकें और बाद में उसी नाम से जारी रखें।", "in_pic": "हर परीक्षण में रेखांकित भाग-नाम दबाए जा सकते हैं: एक छोटा चित्र खुलता है और वह भाग दिखाता है।", "in_np": "ये नाम वस्तु के शुरुआती डिज़ाइन से आते हैं। आपको नाम या भागों की संख्या जाँचने की ज़रूरत नहीं। परीक्षण के विचार को आँकें: यहाँ, भार सभी पट्टियों पर बँटता है। यदि किसी दूसरी तरह से बने अच्छे डिज़ाइन के लिए परीक्षण का कोई अर्थ न हो, तो “ठीक नहीं” चुनें और लिखें “इस बनावट पर निर्भर”।", "v_h": "वस्तु और उसके भाग", "v_p": "नाम दबाएँ, या चित्र में किसी भाग को दबाएँ। घुमाने के लिए खींचें। यह शुरुआती डिज़ाइन है: यह केवल नामों का अर्थ दिखाने के लिए है।", "v_alt": "वस्तु का 3D चित्र", "p_used": "परीक्षणों में आए नाम", "p_other": "अन्य भाग", "p_all1": "सभी", "p_clear": "पूरी वस्तु दिखाएँ", "p_miss": "शुरुआती डिज़ाइन में नहीं है, इसलिए नहीं दिखाया जा सकता", "p_close": "चित्र बंद करें", "g_task": "इन 50 वस्तुओं की हर आवश्यकता पर निर्णय दें। अकेले काम करें: कोई दूसरा व्यक्ति इसी पृष्ठ पर इन्हीं वस्तुओं को आँकता है और दोनों परिणामों की तुलना होती है। आप एक-दूसरे के उत्तर नहीं देखते।", "g_keep": "यदि ऊपर की पट्टी कहे कि उत्तर केवल इस ब्राउज़र में हैं: पूरा होने पर यह बटन दबाएँ और पाठ उस व्यक्ति को भेजें जिसने आपको यह लिंक दिया।", "p_fix": "“ठीक नहीं” चुने गए", "who_h": "आपका नाम", "who_p": "आपके उत्तर इसी नाम से सहेजे जाते हैं। हर बार वही नाम लिखें।", "who_go": "शुरू करें", "who_as": "आप हैं", "who_ch": "नाम बदलें", "who_err": "पहले अपना नाम लिखें।", "warn": "आपके उत्तर केवल इस ब्राउज़र में रखे जाते हैं। पूरा होने तक यही ब्राउज़र इस्तेमाल करें, फिर बटन दबाएँ और पाठ उस व्यक्ति को भेजें जिसने आपको यह लिंक दिया।", "ns_d1": "“सत्यापित नहीं हो सकती”: केवल आवश्यकता को आँकें। उचित हो तो “अच्छा” चुनें। परीक्षण न होना “ठीक नहीं” चुनने का कारण नहीं है।", "ns_d2": "“केवल आंशिक रूप से सत्यापित”: आवश्यकता और दिखाए गए परीक्षणों को आँकें। छूटे भाग को अनदेखा करें।", "ns_d4": "यदि सिमुलेशन दिखाया गया है पर वह आवश्यकता को सच में नहीं जाँच सकता, तो “ठीक नहीं” चुनें और कारण लिखें।", "g_lede": "हमारा सिम्युलेटर क्या जाँच सकता है और क्या नहीं, और उसके नियम।", "g_k2": "अच्छा, ठीक नहीं", "g_lang": "अनुवाद मशीन से बने हैं और संख्याओं के मिलान के लिए जाँचे गए हैं। कुछ गलत लगे तो “अंग्रेज़ी मूल दिखाएँ” चुनें।", "g_priv": "यदि आप साइन इन हैं और यहाँ सहेज सकते हैं, तो उत्तर आपके खाते और दिए गए नाम के साथ सहेजे जाते हैं, और पृष्ठ का स्वामी और संपादक उन्हें पढ़ सकते हैं। नहीं तो वे इसी ब्राउज़र में रहते हैं, जब तक आप उन्हें न भेजें।", "in_names": "", "q_kick": "हम आपसे यह प्रश्न पूछते हैं", "q_h": "ग्राहक ने जो माँगा, उसके लिए क्या हमारा सिमुलेशन-आधारित मूल्यांकन सटीक है?", "q_p": "AI मॉडल ग्राहक के अनुरोध से वस्तुएँ डिज़ाइन करते हैं। हम हर डिज़ाइन को भौतिक सिमुलेशन से अंक देते हैं। अंक का अर्थ तभी है जब सिमुलेशन सच में वही परखे जो ग्राहक ने माँगा। आप बताएँ कि वह कहाँ सही है और कहाँ नहीं।", "q_not": "आप हमारे सिमुलेशन को आँकते हैं, चित्र में दिखे डिज़ाइन को नहीं।", "q_size": "वस्तुएँ", "q_time": "कुल 2-3 घंटे; जब चाहें रुकें और फिर जारी रखें", "go": "शुरू करें", "cont": "जारी रखें", "done_l": "अब तक पूरा", "a_h": "हर आवश्यकता के बारे में तीन प्रश्न पूछें", "a1": "क्या आवश्यकता उचित है?", "a1x": "क्या वह अनुरोध से निकलती है, या ऐसी बात है जो इस वस्तु को साफ़ तौर पर करनी ही चाहिए?", "a2": "क्या सिमुलेशन सटीक है?", "a2x": "क्या वह असली उपयोग जैसा है: बल सही जगह, सही दिशा में, और लगभग सही मात्रा में?", "a3": "क्या पास होने का नियम सही है?", "a3x": "क्या अच्छा डिज़ाइन पास होगा, और खराब डिज़ाइन फ़ेल होगा?", "a_yes": "तीनों का उत्तर हाँ: “अच्छा” चुनें।", "a_no": "कोई भी उत्तर नहीं: “ठीक नहीं” चुनें और एक वाक्य में कारण लिखें।", "d_h": "एक उदाहरण देखें", "d_p": "तीन सीटों वाली बगीचे की बेंच, अनुरोध से उत्तर तक। आवाज़ नहीं है।", "d_off": "आपका ब्राउज़र यह वीडियो नहीं चला सकता। वही उदाहरण नीचे लिखा है।", "e_h": "वही उदाहरण लिखित रूप में", "e_req": "ग्राहक का अनुरोध", "e_reqx": "“मुझे पीठ टेक और हत्थों वाली लकड़ी की तीन सीटों वाली बगीचे की बेंच चाहिए। 110 kg तक के तीन वयस्क उस पर एक साथ बैठते हैं, और एक सिरे के हत्थे पर झुकते हैं; वह न टूटे और न पलटे।”", "e_r": "आवश्यकता", "e_s": "सिमुलेशन", "e_p": "पास कब", "e_why": "कारण", "e1_r": "110 kg तक के तीन वयस्क उस पर एक साथ बैठते हैं।", "e1_s": "`seat` की लंबाई पर तीन जगह, हर जगह 1,619 N नीचे की ओर (110 kg × 1.5 सुरक्षा के लिए)।", "e1_p": "कुछ न टूटे या अलग हो, कोई भाग 20 mm से अधिक न खिसके, और बेंच सीधी रहे।", "e1_w": "`seat` नाम दबाएँ: वह केवल एक पट्टी है। असली लोग सभी पट्टियों पर बैठते हैं, इसलिए इस एक पट्टी पर बहुत अधिक भार है।", "e1_f": "तीनों लोगों का भार एक ही पट्टी पर है। भार पूरी सीट पर बँटना चाहिए।", "e2_r": "कोई एक सिरे के हत्थे पर झुकता है: बेंच बगल में नहीं पलटनी चाहिए।", "e2_s": "हत्थे पर 350 N नीचे और 20 N बाहर की ओर, और पास की सीट पर 250 N।", "e2_p": "सब भाग जुड़े रहें और बेंच न पलटे।", "e2_w": "बल हत्थे पर है, जैसे किसी के झुकने पर होता है, और पास होने का नियम पलटने के बारे में है। तीनों उत्तर हाँ हैं।", "e_alt1": "बगीचे की बेंच, सीट की एक पट्टी नारंगी", "e_alt2": "बगीचे की बेंच, बायाँ हत्था नारंगी", "e_fb": "प्रतिक्रिया", "h_h": "काम की बातें", "h1": "“ठीक नहीं” के आम कारण: बल गलत जगह है; बल बहुत अधिक या बहुत कम है; असली उपयोग की कोई ज़रूरी बात छूटी है; पास होने का नियम बहुत सख़्त या बहुत ढीला है।", "h2": "भागों के नाम केवल लेबल हैं। रेखांकित नाम दबाकर देखें कि बल कहाँ लगता है, फिर उस जगह को आँकें।", "h3": "चित्र केवल एक संभव डिज़ाइन दिखाता है। यदि दूसरी तरह से बने अच्छे डिज़ाइन के लिए परीक्षण का कोई अर्थ न हो, तो “ठीक नहीं” चुनें और लिखें “इस बनावट पर निर्भर”।", "h4": "कुछ आवश्यकताओं पर “सिमुलेशन की सीमाओं के कारण सत्यापित नहीं हो सकती” लिखा है। वहाँ केवल यह देखें कि आवश्यकता उचित है या नहीं।", "h5": "कुछ जाँचें सरल माप हैं, जैसे ऊँचाई या वज़न। वही तीन प्रश्न पूछें।", "h6": "पक्का नहीं? “ठीक नहीं” चुनें और लिखें कि किस बात पर संदेह है।", "ns_full": "सिमुलेशन की सीमाओं के कारण सत्यापित नहीं हो सकती", "ns_part": "सिमुलेशन की सीमाओं के कारण केवल आंशिक रूप से सत्यापित", "ns_fullp": "केवल आवश्यकता (भाग 1) को आँकें। उचित हो तो “अच्छा” चुनें।", "ns_partp": "आवश्यकता और दिखाए गए परीक्षणों को आँकें। छूटे भाग को अनदेखा करें।", "k_none": "सत्यापित नहीं हो सकती", "k_pending": "सत्यापित नहीं हो सकती", "ns_type": "सीमा", "ns_h": "सिमुलेशन की सीमाओं के कारण सत्यापित न हो सकने वाली आवश्यकताएँ", "ns_p": "हमारा सिम्युलेटर हर भाग को कठोर मानता है। वह संपर्क, वज़न, धक्का, खिंचाव, चलते भाग और पलटना जाँचता है। असली उत्पाद को जो कुछ करना चाहिए वह सब यह नहीं जाँच सकता। ऐसी आवश्यकताएँ सूची में रहती हैं, क्योंकि डिज़ाइनर को उनका पालन करना है। वे कभी पास या फ़ेल नहीं गिनी जातीं।", "ns_list": "पूरी सूची, सीमा के अनुसार", "warn_done": "सब पूरा हुआ, धन्यवाद! आख़िरी कदम: बटन दबाएँ और पाठ उस व्यक्ति को भेजें जिसने आपको यह लिंक दिया।"}};
+for(const l in UI4)Object.assign(UI[l],UI4[l]);
+const LOCALE={en:"en-US",zh:"zh-CN",hi:"hi-IN"};
+/* ---------- state ---------- */
+const S={lang:"en",idx:null,bundles:{},tr:{},cur:null,obj:null,revs:{},index:{},uid:null,db:null,indexLoaded:false,showOrig:false,curReq:0,all:null};
+const ls={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const t=k=>(UI[S.lang]&&UI[S.lang][k])||UI.en[k]||k;
+const nf=n=>Number(n).toLocaleString("en-US");
+function h(tag,attrs,...kids){const e=document.createElement(tag);if(attrs)for(const k in attrs){const v=attrs[k];if(v==null||v===false)continue;if(k==="class")e.className=v;else if(k.startsWith("on"))e.addEventListener(k.slice(2),v);else if(k==="html")continue;else e.setAttribute(k,v===true?"":v)}for(const c of kids.flat()){if(c==null||c===false)continue;e.append(c.nodeType?c:document.createTextNode(String(c)))}return e}
+const $=id=>document.getElementById(id);
+/* ---------- data ---------- */
+async function getJSON(u){const r=await fetch(u);if(!r.ok)throw new Error(u+" "+r.status);return r.json()}
+async function bundle(b){if(!S.bundles[b])S.bundles[b]=getJSON("g"+GP+"/data/b"+b+".json");return S.bundles[b]}
+async function trBundle(lang,b){if(lang==="en")return {};const k=lang+b;if(!S.tr[k])S.tr[k]=getJSON("g"+GP+"/data/i18n/"+lang+"/b"+b+".json").catch(()=>({}));return S.tr[k]}
+const oname=o=>(S.lang!=="en"&&S.idx.names&&S.idx.names[S.lang]&&S.idx.names[S.lang][o.id])||o.name;
+/* ---------- annotation groups: data/groups.json = {object id: 1|2|3}; link #group-<n> selects one ---------- */
+const UIW={"en": {"pick": "Choose the page number you were given.", "all_saved": "All done and saved. Thank you! You can close this page.", "g_priv": "Your name and answers are saved in a Google Sheet of the research team. A copy stays in this browser."}, "zh": {"pick": "请选择分配给你的页面编号。", "all_saved": "全部完成并已保存，谢谢！可以关闭页面了。", "g_priv": "你的名字和回答会保存在研究团队的 Google 表格中，这个浏览器里也留有一份副本。"}, "hi": {"pick": "आपको दिया गया पृष्ठ क्रमांक चुनें।", "all_saved": "सब पूरा हुआ और सहेजा गया। धन्यवाद! आप यह पृष्ठ बंद कर सकते हैं।", "g_priv": "आपका नाम और उत्तर शोध दल की Google शीट में सहेजे जाते हैं। एक प्रति इस ब्राउज़र में रहती है।"}};for(const l in UIW)Object.assign(UI[l],UIW[l]);
+const gname=g=>S.lang==="zh"?"第 "+g+" 组":t("g_name")+" "+g;
+const inG=()=>true;
+const NSC=["wear","impact","fluid","elec","drive","soft","setup","other"];
+const gobjs=()=>S.idx.objects.filter(inG);
+
+function groupResults(){const out={format:"reqreview-2",page:S.page||null,group:S.g,name:S.who||null,account:S.uid||null,data_version:S.idx.generated,at:new Date().toISOString(),objects:{}};
+  for(const o of gobjs()){const R=rev(o.id);if(Object.keys(R.r||{}).length||Object.keys(R.o||{}).length)out.objects[o.id]={r:R.r,o:R.o,at:R.at}}return out}
+
+function copyBtn(id){const msg=h("p",{role:"status"}),ta=h("textarea",{id,readonly:"",rows:"4",hidden:"","aria-label":t("g_copy")});
+  const b=h("button",{class:"btn",type:"button",onclick:async()=>{const txt=JSON.stringify(groupResults());try{await navigator.clipboard.writeText(txt);msg.textContent=t("g_copied");ta.hidden=true}catch(e){msg.textContent=t("g_copyfail");ta.value=txt;ta.hidden=false;ta.select()}}},t("g_copy"));
+  return h("div",{class:"cpy"},b,msg,ta)}
+function copyBox(){return h("div",null,h("p",null,t("g_keep")),copyBtn("g-out"))}
+/* ---------- review store ---------- */
+const wkey=n=>"n_"+n.trim().normalize("NFKC").toLowerCase().replace(/\s+/g," ").replace(/[^a-z0-9]/g,c=>c===" "?"_":"x"+c.codePointAt(0).toString(16));
+const lkey=id=>"rr2:p"+S.page+":"+wkey(S.who||"")+":"+id;
+const rpath=()=>"rev/"+S.uid+"/p/"+wkey(S.who);
+function allDone(){return !!S.idx&&gobjs().every(o=>summary(o.id).j>=o.n)}
+function warn(on){const w=$("warn");w.hidden=!on;if(!on){if(S.idx&&S.db&&!dirty.size&&allDone()){w.hidden=false;w.className="warnbar fin";w.replaceChildren(h("span",null,t("all_saved")))}else w.replaceChildren();return}const d=allDone();w.className="warnbar"+(d?" fin":"");w.replaceChildren(h("span",null,t(d?"warn_done":"warn")),copyBtn("warn-out"))}
+function rev(id){if(!S.revs[id])S.revs[id]=ls.get(lkey(id))||{r:{},o:{},at:0};return S.revs[id]}
+function summary(id){const o=S.idx.objects.find(x=>x.id===id),R=rev(id);let ok=0,fix=0,un=0;for(const rid of o.rids){const v=(R.r[rid]||{}).v;if(v==="ok")ok++;else if(v==="fix")fix++;else if(v==="unsure")un++}return {ok,fix,un,n:o.n,j:ok+fix+un,v:(R.o||{}).v||null}}
+function state(id){const s=S.index[id]||summary(id);if(!s.j&&!s.v)return "todo";if(s.j<s.n)return "part";return (s.fix||s.v==="fix")?"fix":"done"}
+let saveT=null,chain=Promise.resolve();const dirty=new Set();
+function setSave(k,err){const e=$("save");e.textContent=k?t(k):"";e.className="save"+(err?" err":"")}
+function touch(id){if(!S.who){askName(false)}const R=rev(id);R.at=Date.now();ls.set(lkey(id),R);S.index[id]=Object.assign(summary(id),{at:R.at});dirty.add(id);paintListRow(id);paintBar();if(!$("warn").hidden&&!(S.db&&S.indexLoaded&&$("warn").classList.contains("fin"))&&allDone()!==$("warn").classList.contains("fin"))warn(true);clearTimeout(saveT);saveT=setTimeout(flush,2500);setSave(S.db&&S.uid?"saving":"local")}
+function flush(){clearTimeout(saveT);if(!S.db||!S.uid||!S.who){setSave("local");return chain}if(!S.indexLoaded){setSave("unreach",true);return chain}const ids=[...dirty];dirty.clear();if(!ids.length)return chain;const base=rpath(),who=S.who,data=ids.map(id=>[id,JSON.parse(JSON.stringify(rev(id)))]),objs=JSON.parse(JSON.stringify(S.index));
+  chain=chain.then(async()=>{try{for(const [id,d] of data)await S.db.doc(base+"/o/"+id).set(d);await S.db.doc(base).set({name:who,group:S.g,objs,at:Date.now()});if(who===S.who&&!dirty.size)setSave("saved");warn(false)}catch(e){if(who===S.who)ids.forEach(i=>dirty.add(i));setSave("err",true);warn(true)}});return chain}
+async function initStore(){let db=null,user=null;try{[db,user]=await Promise.all([window.claude?.use?.("db"),window.claude?.use?.("user")])}catch(e){}
+  const uid=user?await user.id().catch(()=>null):null;S.storeTried=true;if(db&&uid){S.db=db;S.uid=uid}else S.localOnly=true;if(S.who)enter()}
+/* called when both the name and the storage are known: read this person's stored answers, then write once so that a refused write shows at the start */
+async function enter(){if(!S.storeTried)return;if(S.db)S.db.setName(S.who);if(S.localOnly){setSave("local");warn(true);return}const who=S.who,base=rpath();const tm=setTimeout(()=>{if(!S.indexLoaded)setSave("unreach",true)},10000);
+  try{const [snap,top]=await Promise.all([S.db.doc(base).get(),S.db.doc("rev/"+S.uid).get()]);if(who!==S.who)return;clearTimeout(tm);const remote=(snap.exists&&snap.data().objs)||{};S.indexLoaded=true;
+    const todo=[];for(const id in remote){if(!S.idx.objects.some(o=>o.id===id))continue;if((remote[id].at||0)>(rev(id).at||0))todo.push(id)}
+    for(const o of S.idx.objects)if((rev(o.id).at||0)>((remote[o.id]||{}).at||0))dirty.add(o.id);
+    await Promise.all(todo.map(syncObj));if(who!==S.who)return;
+    const people=Object.assign({},(top.exists&&top.data().people)||{});if(people[wkey(who)]!==who){people[wkey(who)]=who;await S.db.doc("rev/"+S.uid).set({people,group:S.g,at:Date.now()})}
+    if(!snap.exists)await S.db.doc(base).set({name:who,group:S.g,objs:JSON.parse(JSON.stringify(S.index)),at:Date.now()});
+    setSave("saved");warn(false);if(dirty.size)flush();if(S.view==="overview")renderOverview()}catch(e){clearTimeout(tm);setSave("err",true);warn(true)}}
+function useName(n){flush();S.who=n.trim().replace(/\s+/g," ");ls.set("rr2:p"+S.page+":who",S.who);S.revs={};S.index={};S.indexLoaded=false;dirty.clear();for(const o of S.idx.objects){const R=ls.get(lkey(o.id));if(R){S.revs[o.id]=R;S.index[o.id]=Object.assign(summary(o.id),{at:R.at||0})}}
+  paintWho();paintList();if(S.obj)renderDetail();if(S.view==="overview")renderOverview();enter()}
+function paintWho(){$("who").replaceChildren(...(S.who?[t("who_as")+" ",h("b",null,S.who)," ",h("button",{type:"button",class:"lnk",onclick:()=>askName(true)},t("who_ch"))]:[]))}
+function askName(can){const d=$("whod"),inp=h("input",{id:"whoi",type:"text",maxlength:"60",autocomplete:"name","aria-label":t("who_h")}),er=h("div",{class:"cmerr",role:"alert"});inp.value=S.who||"";
+  d.replaceChildren(h("form",{onsubmit:e=>{e.preventDefault();if(!inp.value.trim()){er.textContent=t("who_err");return}d.close();if(inp.value.trim()!==S.who)useName(inp.value)}},h("h2",null,t("who_h")),h("p",null,t("who_p")),inp,er,h("button",{class:"btn pri",type:"submit"},t("who_go"))));
+  d.oncancel=e=>{if(!can)e.preventDefault()};if(!d.open)d.showModal();inp.focus()}
+async function syncObj(id){if(!S.db||!S.uid||!S.who||!S.indexLoaded)return;const who=S.who;try{const snap=await S.db.doc(rpath()+"/o/"+id).get();if(!snap.exists||who!==S.who)return;const d=JSON.parse(JSON.stringify(snap.data())),loc=rev(id);if((d.at||0)>(loc.at||0)){S.revs[id]=d;ls.set(lkey(id),d);S.index[id]=Object.assign(summary(id),{at:d.at});if(S.cur===id&&!document.activeElement.matches("textarea"))renderDetail();paintListRow(id)}}catch(e){}}
+function bars(rows,total){const g=h("div",{class:"bars"});const mx=Math.max(...rows.map(r=>r[1]),1);for(const [label,v,cls] of rows){g.append(h("span",null,label),h("span",{class:"bar"},h("i",{class:cls||"",style:"width:"+(100*v/mx).toFixed(1)+"%"})),h("span",{class:"num"},nf(v)+(total?"  ("+(100*v/total).toFixed(0)+"%)":"")))}return g}
+/* picture of the starting design; run = null: the whole object. Labels use the name in the text (role), with the part id when it differs */
+
+
+function goalBox(){return h("div",{class:"goal"},h("b",null,t("goal_h")),h("p",null,t("goal")))}
+/* instructions: the question, three checks, a video, the same example in writing, hints. The example (garden bench) is not in the annotation set */
+function renderOverview(){const G=gobjs();let done=0,j=0;for(const o of G){const s=summary(o.id);j+=s.j;if(s.j>=s.n)done++}const tot=G.reduce((a,o)=>a+o.n,0);
+  const go1=()=>h("button",{class:"btn pri big",type:"button",onclick:()=>{const o=G.find(o=>state(o.id)==="part")||G.find(o=>state(o.id)==="todo")||G[0];go(o.id)}},t(j?"cont":"go"));
+  const vid=h("video",{controls:"",playsinline:"",preload:"metadata",width:"1280",height:"804",poster:"media/demo_"+S.lang+".jpg",src:"media/demo_"+S.lang+".mp4","aria-label":t("d_h")},t("d_off"));vid.muted=true;
+  const ck=(n)=>h("li",null,h("b",null,t("a"+n)),h("span",null,t("a"+n+"x")));
+  const ex=(n,v)=>h("article",{class:"exc "+v},h("img",{src:"media/ex"+n+".jpg",width:"720",height:"560",alt:t("e_alt"+n),loading:"lazy"}),
+    h("dl",null,...["r","s","p"].flatMap(k=>[h("dt",null,t("e_"+k)),h("dd",null,...code(t("e"+n+"_"+k)))]),h("dt",null,t("e_why")),h("dd",null,...code(t("e"+n+"_w")))),
+    h("div",{class:"exa"},h("span",{class:"exv"},t(v==="ok"?"v_ok":"v_fix")),n===1?h("p",null,h("b",null,t("e_fb")+": "),t("e1_f")):null));
+  $("overview").replaceChildren(
+    h("section",{class:"ask"},h("p",{class:"kick"},t("q_kick")),h("h2",null,t("q_h")),h("p",null,t("q_p")),h("p",null,h("b",null,t("q_not"))),
+      h("div",{class:"askgo"},go1(),h("span",{class:"num"},nf(G.length)+" "+t("q_size")+" · "+nf(tot)+" "+t("t_reqs")+" · "+t("q_time"),j?h("b",null," · "+t("done_l")+": "+nf(j)+" / "+nf(tot)):null))),
+    h("section",null,h("h3",null,t("a_h")),h("ul",{class:"three"},ck(1),ck(2),ck(3)),h("div",{class:"rule"},h("p",{class:"y"},t("a_yes")),h("p",{class:"n"},t("a_no")))),
+    h("section",null,h("h3",null,t("d_h")),h("p",{class:"lede"},t("d_p")),h("div",{class:"vid"},vid)),
+    h("section",null,h("h3",null,t("e_h")),h("blockquote",null,h("b",null,t("e_req")+": "),t("e_reqx")),h("div",{class:"exs"},ex(1,"fix"),ex(2,"ok"))),
+    h("section",null,h("h3",null,t("h_h")),h("ul",{class:"tips"},...[1,2,3,4,5,6].map(i=>h("li",null,t("h"+i)))),h("div",{class:"askgo"},go1())),
+    h("section",{class:"cop"},copyBox(),h("p",null,t("g_priv"))))}
+function code(x){return String(x).split("`").map((p,i)=>i%2?h("code",null,p):p)}
+
+
+
+/* ---------- list ---------- */
+function fillFilters(){const el=$("f-state"),v=el.value;el.replaceChildren(...[["","all_states"],["todo","st_todo"],["part","st_part"],["done","st_done"],["fix","st_fix"]].map(([val,k])=>h("option",{value:val},t(k))));el.value=v||"";$("q").placeholder=t("search")}
+function filtered(){const q=$("q").value.trim().toLowerCase(),st=$("f-state").value;return S.idx.objects.filter(o=>!(st&&state(o.id)!==st)&&!(q&&!(o.id.includes(q)||o.name.toLowerCase().includes(q)||oname(o).toLowerCase().includes(q))))}
+function dot(id){const st=state(id),s=S.index[id]||{j:0};const o=S.idx.objects.find(x=>x.id===id);return h("span",{class:"dot "+(st==="todo"?"":st),title:t("st_"+st)},st==="done"?"✓":st==="fix"?"!":(s.j||0)+"/"+o.n)}
+function row(o){return h("li",{"data-id":o.id,"aria-current":S.cur===o.id?"true":null,tabindex:"0",onclick:()=>go(o.id),onkeydown:e=>{if(e.key==="Enter")go(o.id)}},
+  spr("th","g"+GP+"/spr/list.jpg",S.idx.objects.indexOf(o),20,S.idx.objects.length),
+  h("span",{class:"t"},h("b",null,oname(o)),h("span",null,o.n+" "+t("t_reqs"))),dot(o.id))}
+function paintList(){if(!S.idx)return;const L=filtered();$("olist").replaceChildren(...L.map(row));$("count").textContent=L.length+" "+t("of")+" "+gobjs().length+" "+t("shown")}
+function paintListRow(id){const li=$("olist").querySelector('li[data-id="'+id+'"]');if(!li)return;const o=S.idx.objects.find(x=>x.id===id);li.replaceWith(row(o))}
+/* ---------- detail ---------- */
+function spr(cls,file,i,cols,n,label){const rows=Math.ceil(n/cols),c=i%cols,r=Math.floor(i/cols);return h("span",{class:cls,role:label?"img":null,"aria-label":label||null,style:"background-image:url("+file+");background-size:"+cols*100+"% "+rows*100+"%;background-position:"+(cols>1?c/(cols-1)*100:0)+"% "+(rows>1?r/(rows-1)*100:0)+"%"})}
+const hashOf=id=>"#obj-"+id.replace(/_/g,"-");
+function go(id){location.hash=hashOf(id)}
+async function openObj(id){const o=S.idx.objects.find(x=>x.id===id);if(!o)return;S.cur=id;S.curReq=0;$("v-objects").classList.add("open");
+  $("olist").querySelectorAll("li[aria-current]").forEach(e=>e.removeAttribute("aria-current"));const li=$("olist").querySelector('li[data-id="'+id+'"]');if(li)li.setAttribute("aria-current","true");
+  const [b,tr]=await Promise.all([bundle(o.b),trBundle(S.lang,o.b)]);if(S.cur!==id)return;S.obj=b[id];S.objTr=(tr&&tr[id])||{};undock();renderDetail();$("detail").scrollTop=0;syncObj(id)}
+function tx(key,en){let v=S.objTr&&S.objTr[key];if(key==="request"){const u=x=>x&&x.replace(/([^\n])\n(?!\n)/g,"$1 ");en=u(en);v=u(v)}const box=h("div",null,v||en);if(v&&S.showOrig)box.append(h("div",{class:"orig",lang:"en"},en));return box}
+/* part names in the texts: a click shows the part. o.parts = ids of the starting design, o.bind = {role: [ids]} */
+const stem=n=>{const m=/^(.*?)_?(\d+)$/.exec(n);return m&&m[1]?[m[1],+m[2]]:null};
+function find(n){const o=S.obj;if(!o)return null;if(o.parts.includes(n))return [n];return o.bind[n]||null}
+function pname(n,ids,lab){return h("button",{type:"button",class:"pn",onclick:()=>dock(ids,lab||n)},n)}
+function md(str){const x=String(str).split("`"),out=[];for(let i=0;i<x.length;i++){if(!x[i])continue;if(!(i%2)){out.push(x[i]);continue}
+  const a=stem(x[i]),b=x[i+2]&&/^\s*(…|\.\.\.)\s*$/.test(x[i+1])?stem(x[i+2]):null;
+  if(a&&b&&a[0]===b[0]){const ids=[];for(let k=a[1];k<=b[1];k++){const n=S.obj&&S.obj.parts.find(p=>{const z=stem(p);return z&&z[0]===a[0]&&z[1]===k});if(n)ids.push(n)}if(ids.length){out.push(pname(x[i]+" … "+x[i+2],ids));i+=2;continue}}
+  const ids=find(x[i]);if(ids)out.push(pname(x[i],ids,ids.includes(x[i])?x[i]:x[i]+" = "+ids.join(" + ")));else if(S.obj&&x[i]!=="world")out.push(h("code",{class:"gone",title:t("p_miss")},x[i]));else out.push(h("code",null,x[i]))}return out}
+const vtext=()=>({alt:t("v_alt"),off:t("v_off"),zin:t("v_zin"),zout:t("v_zout"),reset:t("v_reset")});
+let DK=null;
+function undock(){$("dock").hidden=true;$("dock").replaceChildren();DK=null}
+function dock(ids,lab){const d=$("dock");if(!DK||DK.id!==S.obj.id){const V=VIEW.make({id:S.obj.id,text:vtext()});DK={id:S.obj.id,V};d.replaceChildren(h("div",{class:"dockh"},h("b",{id:"dockt"}),h("button",{type:"button",class:"btn",onclick:undock,"aria-label":t("p_close")},"✕")),V.el)}
+  d.hidden=false;$("dockt").textContent=lab;DK.V.show(ids,"")}
+/* the one big picture of an object + its list of names */
+function partPanel(o){const V=VIEW.make({id:o.id,text:vtext(),onpick:id=>id?sel([id],id):sel([],"")});const L=h("div",{class:"plist"});const B=[];
+  function sel(ids,lab){V.show(ids,lab);const k=ids.join("|");for(const [b,z] of B)b.setAttribute("aria-pressed",k&&z===k?"true":"false");const hit=B.find(([b,z])=>k&&z===k);if(hit&&hit[0].offsetParent){const r=hit[0].offsetTop-L.offsetTop;if(r<L.scrollTop||r>L.scrollTop+L.clientHeight-30)L.scrollTop=r-40}clr.hidden=!k}
+  const chip=(txt,ids,lab,cls)=>{const k=ids.join("|"),b=h("button",{type:"button",class:"pc "+(cls||""),"aria-pressed":"false",onclick:()=>b.getAttribute("aria-pressed")==="true"?sel([],""):sel(ids,lab||txt)},txt);B.push([b,k]);return b};
+  const clr=h("button",{type:"button",class:"btn",hidden:"",onclick:()=>sel([],"")},t("p_clear"));
+  const names=o.used.filter(n=>find(n)),usedIds=new Set(names.flatMap(find)),rest=o.parts.filter(p=>!usedIds.has(p));
+  const block=(ttl,arr)=>{if(!arr.length)return;const fam={},one=[];for(const n of arr){const z=stem(n);if(z&&o.parts.includes(n))(fam[z[0]]=fam[z[0]]||[]).push([z[1],n]);else one.push(n)}
+    L.append(h("div",{class:"lbl"},ttl));const w=h("div",{class:"pcs"});for(const n of one){const ids=find(n);w.append(chip(ids.includes(n)?n:n+" = "+ids.join(" + "),ids))}L.append(w);
+    for(const f in fam){const m=fam[f].sort((a,b)=>a[0]-b[0]);if(m.length<3){m.forEach(([k,n])=>w.append(chip(n,[n])));continue}L.append(h("div",{class:"pcs fam"},chip(f+" · "+t("p_all1")+" "+m.length,m.map(x=>x[1]),f+" × "+m.length),...m.map(([k,n])=>chip(String(k),[n],n,"nr"))))}if(!w.children.length)w.remove()};
+  block(t("p_used"),names);block(t("p_other"),rest);
+  if(o.miss.length)L.append(h("div",{class:"lbl"},t("p_miss")),h("div",{class:"pcs"},...o.miss.map(n=>h("code",{class:"gone"},n))));
+  return h("div",{class:"panel"},h("h2",null,t("v_h")),h("p",null,t("v_p")),h("div",{class:"pgrid"},V.el,h("div",null,L,h("div",{style:"margin-top:8px"},clr))))}
+function sline(grp,item){const r=SIMTXT.line(S.lang,grp,item);return r==null?null:h("li",null,...md(r))}
+function mtx(q,ci,en){const v=S.objTr&&S.objTr["meas/"+q.id+"."+ci];return v||en}
+function testHow(q,c,ci){const box=h("div",{class:"tst"});const L=SIMTXT.T[S.lang]||SIMTXT.T.en;
+  const head=h("div",{class:"tsth"},h("span",{class:"chip k-"+c.k},t("k_"+c.k)),c.k==="sim"?h("span",{class:"chip line mono"},c.run):null);box.append(head);
+  if(c.k==="sim"){if(c.missing){box.append(h("span",{class:"chip bad"},t("missing_run")));return [box,null]}
+    const d=c.d||{setup:[],steps:[],pass:[]};
+    const sum=tx("runs/"+c.run,c.text);sum.className="sum";box.append(h("div",{class:"lbl"},t("in_short")),sum);
+    const su=d.setup.map(x=>sline("s",x)).filter(Boolean),st=SIMTXT.lines(S.lang,"a",d.steps).filter(x=>x!=null).map(x=>h("li",null,...md(x)));
+    box.append(h("div",{class:"lbl"},t("init")),h("ul",{class:"sl"},...su),h("div",{class:"lbl"},t("act")),h("ol",{class:"sl"},...st));
+    const ps=d.pass.map(x=>sline("c",x)).filter(Boolean);return [box,ps]}
+  if(c.k==="none"||c.k==="pending"){const tt=tx("checks/"+q.id+"."+ci,c.text);tt.className="sum";box.append(tt);if(c.spec)box.append(h("div",{class:"spec"},c.spec));return [box,[h("li",null,c.k==="none"?L.none_pass:L.pend_pass)]]}
+  const m=mtx(q,ci,c.m||c.text);box.append(h("p",{class:"sum"},...md(L.how[c.k]?L.how[c.k](m):m)));
+  let ps;if(c.k==="design")ps=[h("li",null,L.has)];else if(c.lim&&(c.lim.ge!=null||c.lim.le!=null))ps=[h("li",null,L.lim(c.lim,L))];else ps=[h("li",null,"—")];
+  return [box,ps]}
+const nsLab=x=>t(x.full?"ns_full":"ns_part");
+function nsNote(oid,rid){const x=S.nosim.find(z=>z.o===oid&&z.r===rid);if(!x)return null;
+  const box=h("div",{class:"note nsim"},h("b",null,nsLab(x)),h("div",null,t(x.full?"ns_fullp":"ns_partp")),h("div",{class:"cmt"},t("ns_type")+": "+t("c_"+x.c)));
+  return box}
+function nsPanel(){const L=S.nosim,nm=id=>oname(S.idx.objects.find(o=>o.id===id));
+  const p=h("div",{class:"panel",id:"nosim"},h("h2",null,t("ns_h")+" ("+L.length+")"),h("p",null,t("ns_p")),h("h3",null,t("ns_do")),h("ul",{class:"steps"},...["ns_d1","ns_d2","ns_d3","ns_d4"].map(k=>h("li",null,t(k)))),h("h3",null,t("ns_list")));
+  for(const c of NSC){const M=L.filter(x=>x.c===c);if(!M.length)continue;p.append(h("details",null,h("summary",null,t("c_"+c)+" · "+M.length+" "+t("ns_n")),h("ul",{class:"steps"},...M.map(x=>h("li",null,h("a",{href:hashOf(x.o)},nm(x.o))," "+x.r+" · "+nsLab(x))))))}
+  return p}
+function reqCard(q,i){const o=S.obj,R=rev(o.id),r=R.r[q.id]||{};const card=h("article",{class:"rq"+(r.v?" v-"+r.v:"")+(i===S.curReq?" cur":""),id:"rq-"+q.id,"data-i":i});
+  const says=tx("says/"+q.id,q.says);says.className="says";
+  card.append(h("div",{class:"sec"},h("div",{class:"secn"},h("span",{class:"num1"},"1"),t("sec_req"),h("span",{class:"rid"},q.id)),says,nsNote(o.id,q.id),
+    h("div",{class:"tags"},h("span",{class:"chip "+(q.source==="implied"?"warn":"line")},q.source==="implied"?t("implied"):t("from_request")))));
+  const how=h("div",{class:"sec"},h("div",{class:"secn"},h("span",{class:"num1"},"2"),t("sec_how")));const pass=h("ul",{class:"pl"});
+  q.tests.forEach((c,ci)=>{const [b,ps]=testHow(q,c,ci);how.append(b);
+    if(ps&&ps.length){if(q.tests.length>1)pass.append(h("li",{class:"pg"},h("span",{class:"chip k-"+c.k},t("k_"+c.k)),c.k==="sim"?h("span",{class:"chip line mono"},c.run):null));ps.forEach(x=>pass.append(x))}});
+  card.append(how);
+  card.append(h("div",{class:"sec"},h("div",{class:"secn"},h("span",{class:"num1"},"3"),t("sec_pass"),h("span",{class:"secs"},"— "+t("pass_all"))),pass));
+  const ex=["ref","assumed","assumed_why"].filter(k=>q.extra&&q.extra[k]);
+  if(ex.length){const dl=h("dl",{class:"kv"});for(const k of ex)dl.append(h("dt",null,t("x_"+k)),h("dd",null,q.extra[k]===true?"✓":linkify(String(q.extra[k]))));card.append(h("div",{class:"sec srcs"},h("details",null,h("summary",null,t("sources")),dl)))}
+  const need=h("div",{class:"need",hidden:!(r.v==="fix"&&!r.n)},t("fb_need"));
+  const vb=h("div",{class:"vb"},...["ok","fix"].map(v=>h("button",{type:"button",class:v,"aria-pressed":r.v===v?"true":"false",onclick:()=>setV(q.id,v)},t("v_"+v))));
+  const ta=h("textarea",{id:"nt-"+q.id,placeholder:t("note_ph"),"aria-label":t("note_lab"),oninput:e=>{const R2=rev(o.id),x=R2.r[q.id]||(R2.r[q.id]={});x.n=e.target.value;if(!x.v&&!x.n)delete R2.r[q.id];need.hidden=!(x.v==="fix"&&!x.n);touch(o.id)}});ta.value=r.n||"";
+  card.append(h("div",{class:"rev"},vb,ta,need));card.addEventListener("pointerdown",()=>setCur(i,false));return card}
+function linkify(s){const parts=s.split(/(https:\/\/[^\s;,)]+)/g);return parts.map((p,i)=>i%2?h("a",{href:p,target:"_blank",rel:"noopener"},p):p)}
+function setV(rid,v){const id=S.obj.id,R=rev(id),x=R.r[rid]||(R.r[rid]={});x.v=x.v===v?null:v;const now=x.v,n=x.n;if(!now&&!n)delete R.r[rid];touch(id);const c=$("rq-"+rid);
+  c.classList.remove("v-ok","v-fix");if(now)c.classList.add("v-"+now);c.querySelectorAll(".vb button").forEach(b=>b.setAttribute("aria-pressed",b.classList.contains(now||"-")?"true":"false"));c.querySelector(".need").hidden=!(now==="fix"&&!n);if(now==="fix")$("nt-"+rid).focus({preventScroll:true})}
+function setCur(i,scroll){const n=S.obj.reqs.length;i=Math.max(0,Math.min(n-1,i));S.curReq=i;document.querySelectorAll(".rq.cur").forEach(e=>e.classList.remove("cur"));const el=$("rq-"+S.obj.reqs[i].id);if(el){el.classList.add("cur");if(scroll)el.scrollIntoView({block:"center",behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"auto":"smooth"})}}
+function paintBar(){const b=$("obar-prog");if(!b||!S.obj)return;const s=summary(S.obj.id);b.textContent=s.j+" / "+s.n+" "+t("judged")+" · "+t("v_ok")+" "+s.ok+" · "+t("v_fix")+" "+s.fix}
+function renderDetail(){const d=$("detail"),o=S.obj;if(!o){d.replaceChildren(h("div",{class:"empty"},t("pick")));return}
+  const R=rev(o.id);const w=h("div",{class:"dwrap"});const io=S.idx.objects.find(x=>x.id===o.id),inb=S.idx.objects.filter(x=>x.b===io.b),pos0=inb.indexOf(io),nb=inb.length;
+  w.append(h("a",{class:"back",href:"#objects"},"← "+t("back")),h("div",{class:"goal slim"},h("b",null,t("goal_h")+": "),t("goal")));
+  const pics=h("div",{class:"pics"},o.img?h("figure",null,spr("ph","g"+GP+"/spr/ref_b"+io.b+".jpg",pos0,6,nb,t("ref_img")),h("figcaption",null,t("ref_img"))):null,);
+  const name=(S.objTr&&S.objTr.name)||o.name;
+  const P={};o.reqs.forEach(q=>P[q.primary]=(P[q.primary]||0)+1);
+  const meta=h("div",{class:"meta"},h("h2",null,name),
+    S.lang!=="en"?h("label",{style:"font-size:13.5px;display:flex;gap:6px;align-items:center"},h("input",{type:"checkbox",id:"showorig",checked:S.showOrig?true:null,onchange:e=>{S.showOrig=e.target.checked;renderDetail()}}),t("show_orig")):null);
+  const rq=tx("request",o.request);rq.className="req-text";meta.append(h("h3",{style:"font-size:14px;color:var(--ink2)"},t("request")),rq);w.append(h("div",{class:"ohead"},pics,meta));
+  w.append(partPanel(o));
+  w.append(h("h3",{style:"font-size:18px;margin-top:6px"},t("reqs")+" ("+o.reqs.length+")"));
+  o.reqs.forEach((q,i)=>w.append(reqCard(q,i)));
+  const L=filtered(),pos=L.findIndex(x=>x.id===o.id);
+  const bar=h("div",{class:"obar"},h("span",{class:"prog num",id:"obar-prog"}),
+    pos>0?h("button",{class:"btn",type:"button",onclick:()=>{flush();go(L[pos-1].id)}},t("prev")):null,
+    h("button",{class:"btn pri",type:"button",onclick:()=>{flush();const nx=L[pos+1]||L.find(x=>state(x.id)!=="done"&&x.id!==o.id);if(nx)go(nx.id)}},t("next")));
+  const keep=d.scrollTop;d.replaceChildren(w,bar);d.scrollTop=keep;paintBar()}
+/* ---------- guide ---------- */
+function renderGuide(){const w=$("guide");w.replaceChildren(h("div",null,h("h2",{style:"font-size:26px"},t("nav_guide")),h("p",{class:"lede"},t("g_lede"))),
+  nsPanel(),
+  h("div",{class:"panel"},h("h2",null,t("g_conv")),h("ul",{class:"steps"},...["g_c1","g_c2","g_c3","g_c4"].map(k=>h("li",null,t(k))))),
+  h("div",{class:"panel"},h("h2",null,t("g_keys")),h("p",null,h("kbd",null,"J")," ",h("kbd",null,"K")," ",t("g_k1")),h("p",null,h("kbd",null,"1")," ",h("kbd",null,"2")," ",t("g_k2"))),
+  h("div",{class:"panel"},h("p",null,t("g_lang")),h("p",null,t("g_priv"))))}
+/* ---------- routing, language ---------- */
+function applyLang(){document.documentElement.lang=S.lang==="zh"?"zh-Hans":S.lang;document.querySelectorAll("[data-t]").forEach(e=>e.textContent=t(e.dataset.t));document.querySelectorAll(".lang button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.lang===S.lang?"true":"false"));fillFilters()}
+async function setLang(l){S.lang=l;ls.set("rr1:lang",l);applyLang();if(!S.idx)return;paintWho();if(!$("warn").hidden)warn(true);if($("whod").open)askName(!!S.who);paintList();renderOverview();renderGuide();if(S.cur){const o=S.idx.objects.find(x=>x.id===S.cur);const tr=await trBundle(l,o.b);S.objTr=(tr&&tr[S.cur])||{};renderDetail()}else renderDetail()}
+function route(){const hsh=(location.hash||"#overview").slice(1);let view=hsh.startsWith("obj-")?"objects":["overview","objects","guide"].includes(hsh)?hsh:"overview";S.view=view;
+  document.querySelectorAll(".view").forEach(v=>v.classList.toggle("on",v.id==="v-"+view));document.querySelectorAll("nav a").forEach(a=>{if(a.dataset.nav===view)a.setAttribute("aria-current","page");else a.removeAttribute("aria-current")});
+  if(!S.idx)return;if(view==="overview")renderOverview();
+  if(hsh.startsWith("obj-")){const raw=hsh.slice(4);const o=S.idx.objects.find(x=>x.id.replace(/_/g,"-")===raw);if(o&&o.id!==S.cur)openObj(o.id);else if(o)$("v-objects").classList.add("open")}
+  else if(view==="objects"){$("v-objects").classList.remove("open");if(!S.obj)renderDetail()}}
+document.querySelectorAll(".lang button").forEach(b=>b.addEventListener("click",()=>setLang(b.dataset.lang)));
+["q","f-state"].forEach(id=>$(id).addEventListener("input",paintList));
+addEventListener("hashchange",route);
+addEventListener("keydown",e=>{if(S.view!=="objects"||!S.obj||e.target.matches("input,textarea,select")||e.metaKey||e.ctrlKey||e.altKey)return;const k=e.key.toLowerCase();
+  if(k==="escape"){undock();return}if(k==="j"){setCur(S.curReq+1,true);e.preventDefault()}else if(k==="k"){setCur(S.curReq-1,true);e.preventDefault()}
+  else if((k==="1"||k==="2")){const v=["ok","fix"][+k-1];const q=S.obj.reqs[S.curReq];setV(q.id,v);if(v==="ok")setCur(S.curReq+1,true);else setCur(S.curReq,false);e.preventDefault()}});
+addEventListener("claude:export",e=>{try{e.detail.setRows("#olist",S.idx.objects.map(o=>{const s=S.index[o.id]||{};return {id:o.id,name:o.name,set:o.kind,requirements:String(o.n),judged:String(s.j||0),needs_change:String(s.fix||0)}}))}catch(x){}});
+addEventListener("pagehide",()=>{flush()});
+addEventListener("visibilitychange",()=>{if(document.hidden)flush()});
+setInterval(()=>{if(!S.db||!S.who)return;if(!S.indexLoaded&&!S.trying){S.trying=true;enter().finally(()=>S.trying=false)}else if(S.indexLoaded&&dirty.size)flush()},20000);
+(async function start(){const qp=new URLSearchParams(location.search).get("lang");const saved=ls.get("rr1:lang");const nav=(navigator.language||"en").slice(0,2);S.lang=UI[qp]?qp:UI[saved]?saved:UI[nav]?nav:"en";applyLang();
+  if(!(PAGE>=1&&PAGE<=6&&PAGE%1===0)){$("overview").replaceChildren(h("section",{class:"ask"},h("h2",null,t("q_h")),h("p",null,t("pick")),h("div",{class:"askgo"},...[1,2,3,4,5,6].map(p=>h("a",{class:"btn pri big",href:"?GROUP="+p},String(p))))));return}
+  route();
+  try{const [ix,gj]=await Promise.all([getJSON("g"+GP+"/data/index.json"),getJSON("g"+GP+"/data/groups.json")]);S.page=PAGE;S.g=gj.group;S.nosim=gj.nosim;S.idx=ix}catch(e){$("overview").replaceChildren(h("div",{class:"empty"},"The data files could not be loaded. Reload the page."));return}
+  const w=(new URLSearchParams(location.search).get("ID")||"").trim().slice(0,60)||ls.get("rr2:p"+S.page+":who");paintList();renderGuide();renderDetail();route();initStore();if(w)useName(w);else askName(false)})();
+</script>
+</body>
+</html>
